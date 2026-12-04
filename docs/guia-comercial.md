@@ -499,6 +499,7 @@ Hasta ahora, un correo sin respuesta se perdía en silencio. Desde la tanda 21, 
 
 1. Abre **Tareas → Tareas · Bandeja** y localiza las que empiezan por «Seguimiento» (llevan el 🔔 al final; las antiguas lo llevan delante).
 1. Lee el cuerpo y decide: enviar el borrador (adáptalo), llamar, o dejarlo correr.
+1. Desde la tanda 26, el seguimiento llega también como registro de la [Bandeja de salida](#aprobar-y-enviar-desde-la-bandeja-de-salida-tanda-26): lo apruebas y lo envías desde Twenty, en el hilo `[POR CONFIRMAR]`. Si aún envías a mano:
 1. Si vas a escribir, **responde en el hilo desde tu correo conectado en Twenty**, **tras comprobar la [lista de supresión](#lista-de-supresión-qué-haces-antes-de-enviar)** como siempre. Importante: envíalo desde la cuenta conectada, porque así el sistema ve que lo enviaste.
 1. Marca la tarea como hecha (*Done*).
 
@@ -551,12 +552,43 @@ Cuando un cliente contesta con interés o con una pregunta, el sistema (que revi
    - Los **huecos propuestos** te vienen bien. Son huecos libres de tu calendario en ese momento; si ya no lo son, cámbialos.
    - Lleva la firma de PubliEXPE («expertos en merchandising») y no mete prisas.
 1. Copia el texto y **responde en el hilo** desde tu correo, con los cambios que quieras. El sistema no envía nada.
+   > **Desde la tanda 26** ya no copias y pegas: apruebas y envías desde la [Bandeja de salida](#aprobar-y-enviar-desde-la-bandeja-de-salida-tanda-26) `[POR CONFIRMAR]`. Este paso vale mientras la App no esté sincronizada.
 1. Si el cliente acepta un hueco o propone otro, **crea la reunión en tu calendario de IONOS e invita al cliente por email**, con su dirección como participante.
 1. Marca la tarea como hecha (*Done*).
 
 > **Importante:** invita al cliente **como participante del evento**. Es lo que permite al sistema reconocer la reunión y asociarla a la oportunidad. Una reunión creada sin invitados no se detecta.
 
 > **Nota:** si el sistema no pudo redactar el borrador, la tarea se crea igualmente, sin borrador. Responde a mano como hasta ahora; no se pierde el aviso.
+
+### Aprobar y enviar desde la Bandeja de salida (tanda 26)
+
+> **Novedad (tanda 26, 2026-12-04).** Los seguimientos, «Retomar conversación», las respuestas 📬 y «Cerrar reunión» 📅 **ya no se copian y pegan en el webmail**. El sistema crea, además de la Task, un registro en la **Bandeja de salida** de Twenty. Tú lo revisas, lo apruebas y lo envías desde Twenty, **como respuesta en el mismo hilo**. Sigue valiendo la regla de siempre: **nada sale sin tu aprobación y tu clic.** Los nombres exactos de campos y vistas están por reconciliar con la implementación `[POR CONFIRMAR]`. La guía técnica está en [Enviar seguimientos y respuestas desde la Bandeja de salida](twenty-envio-email.md#enviar-seguimientos-y-respuestas-desde-la-bandeja-de-salida).
+
+**Qué cambia en tu día a día.**
+
+| Antes | Ahora |
+|---|---|
+| Abres la Task, copias el borrador, lo pegas en tu correo y respondes en el hilo. | Abres el registro de la Bandeja de salida (desde la Task o desde la vista **Correos · Bandeja de salida**), editas, **apruebas** y pulsas el workflow. |
+| Marcas la Task como hecha. | **No hace falta:** al pasar a **Enviado**, el sistema cierra la Task y deja constancia. |
+
+**Cómo se hace.**
+
+1. Abre **Tareas → Tareas · Bandeja** y localiza la Task (📬, 📅, «Seguimiento N» o «Retomar conversación» 🔔). Su cuerpo enlaza al **Correo saliente**.
+1. Abre el registro. Lee el correo del cliente al que respondes y revisa **Asunto** y **Cuerpo**. Edítalos ahí mismo.
+1. Haz las comprobaciones de siempre: el borrador responde a lo que preguntó el cliente, no promete precios, plazos ni stock sin confirmar, los huecos propuestos te siguen viniendo bien, y el destinatario **no está en la [lista de supresión](#lista-de-supresión-qué-haces-antes-de-enviar)**.
+1. Cambia el **Estado** de **Borrador** a **Aprobado**. Es tu confirmación.
+1. Pulsa el workflow **Commercial OS · Enviar correo de la bandeja** (menú de comandos, Cmd/Ctrl+K). Twenty envía desde tu cuenta, dentro del hilo.
+1. Comprueba que el **Estado** pasa a **Enviado** (recarga la ficha si no cambia). La Task se cierra sola.
+
+**Estados.** **Borrador** (lo prepara el sistema) → **Aprobado** (tú) → **Enviando** (el workflow, no lo toques) → **Enviado**. Si no vas a enviarlo, pon **Descartado**: no se borra.
+
+**Tu tablero.** La vista kanban **Correos · Bandeja de salida** (en **Commercial OS → Correos**) muestra una columna por estado: en **Borrador** tienes lo que te queda por revisar, y en **Enviado** lo que ya salió.
+
+**Si un envío se atasca.** Si un correo lleva más de 30 minutos en **Enviando**, el sistema crea la Task **«Revisar envío fallido — {empresa} ⚠️»**. No vuelvas a pulsar: abre **Workflows → Runs** y comprueba si el correo salió. Si salió, pon **Enviado** a mano; si no, corrige la causa y vuelve a poner **Aprobado**. Si necesitas ayuda, avisa al equipo técnico.
+
+> **Importante:** antes de que el equipo técnico sincronice la App con el objeto nuevo, **todo sigue como antes**: el borrador va en el cuerpo de la Task y lo envías a mano desde tu correo. Sabrás que ya está activo cuando la Task enlace a un registro de la Bandeja de salida.
+
+> **Nota:** el primer correo de cada hipótesis sigue su camino de siempre (campos de la hipótesis, **Reviewed** y **Enviar borrador de email**); la Bandeja de salida cubre todo lo que viene después.
 
 ### Retomar una conversación que se enfrió (tanda 23)
 

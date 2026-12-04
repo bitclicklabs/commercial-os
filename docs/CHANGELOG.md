@@ -243,3 +243,10 @@ Integración de `feat/mvp0-bootstrap` en `main` (PR #1).
 - Orden del repositorio: 94 worktrees archivados (no borrados), checkout principal al día, WIP de octubre en la rama `archivo/commercial-os-wip-tanda8`.
 - Runbook: cerrados los `[POR CONFIRMAR]` de las tandas 21–22; nueva sección «Worktrees y archivo».
 
+
+## 2026-12-04 — Tanda 26 (en curso): bandeja de salida
+
+- Bandeja de salida en Twenty: objeto nuevo **Correo saliente** (`outboundEmail`) con tipo (Seguimiento, Retomar conversación, Respuesta, Cerrar reunión), estado (Borrador → Aprobado → Enviando → Enviado, o Descartado), destinatario, asunto, cuerpo, Message-ID al que responde, fecha de envío y relaciones con empresa, persona, oportunidad e hipótesis; vista kanban «Correos · Bandeja de salida». `[POR CONFIRMAR]` contra la implementación.
+- Envío desde Twenty de seguimientos, «Retomar conversación», respuestas y «Cerrar reunión»: los agentes crean el registro en Borrador además de la Task; el comercial lo revisa, lo aprueba y lanza el workflow «Commercial OS · Enviar correo de la bandeja», que envía desde su cuenta como respuesta en el mismo hilo (`SEND_EMAIL` con `inReplyTo`) y lo marca Enviado. Al pasar a Enviado, el sistema cierra la Task y lo audita; un envío atascado más de 30 min crea la Task «Revisar envío fallido — X ⚠️». Antes de sincronizar la App, todo sigue como antes. Nivel 1 intacto.
+- Docs: [twenty-envio-email.md](twenty-envio-email.md#enviar-seguimientos-y-respuestas-desde-la-bandeja-de-salida) (qué es, ciclo de estados, aprobar y enviar, envío fallido), [guía comercial](guia-comercial.md#aprobar-y-enviar-desde-la-bandeja-de-salida-tanda-26) (de copiar y pegar a aprobar y enviar), [ai-setter.md](ai-setter.md#tanda-26-bandeja-de-salida) (etapas 3 a 6), [runbook](runbook-local.md#activar-la-bandeja-de-salida-tanda-26) (activación y problemas frecuentes) y ESTADO.
+- Pasos del usuario tras el merge: sincronizar la App, `pnpm register:webhook`, `pnpm twenty:send-outbox-workflow --apply`, revertir el rol y verificar `send_email=0`, y activar el workflow en Twenty.

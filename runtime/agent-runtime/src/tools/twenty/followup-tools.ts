@@ -142,6 +142,8 @@ const MailMessageSchema = z.object({
   from: z.string(),
   /** Subject / text masked by Twenty (`FIELD_RESTRICTED_…`): they come as null. */
   textRestricted: z.boolean(),
+  /** Tanda 26: RFC 2822 Message-ID (`message.headerMessageId`), for the reply in the thread. */
+  headerMessageId: z.string().nullable().optional(),
 });
 export type MailMessageView = z.infer<typeof MailMessageSchema>;
 

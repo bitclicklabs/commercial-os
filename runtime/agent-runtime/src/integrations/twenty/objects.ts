@@ -28,6 +28,11 @@ export const TWENTY_OBJECTS = {
   opportunity: 'opportunities',
   task: 'tasks',
   taskTarget: 'taskTargets',
+  /**
+   * Tanda 26: «Bandeja de salida» of the Twenty App (custom object, `tenantId`). Only exists once
+   * the App version that declares it is synced: before that the REST API answers 400/404.
+   */
+  outboundEmail: 'outboundEmails',
 } as const;
 
 /**
@@ -41,6 +46,7 @@ export const TENANT_SCOPED_OBJECTS: ReadonlySet<string> = new Set([
   TWENTY_OBJECTS.commercialHypothesis,
   TWENTY_OBJECTS.agentRunSummary,
   'agentOsDailyMetrics',
+  TWENTY_OBJECTS.outboundEmail,
 ]);
 
 export function isTenantScopedObject(objectPlural: string): boolean {
@@ -278,7 +284,38 @@ export interface TwentyTaskTarget extends TwentySystemFields {
   targetCommercialHypothesisId?: string | null;
   targetResearchId?: string | null;
   targetAgentRunSummaryId?: string | null;
+  /** Tanda 26: the outbound email (App object `outboundEmail`, after the App sync). */
+  targetOutboundEmailId?: string | null;
+}
 
+/** Tanda 26: `outboundEmail.kind` / `.status` (SELECT values of the Twenty App). */
+export const OUTBOUND_EMAIL_KINDS = ['FOLLOW_UP', 'RECONNECT', 'REPLY', 'MEETING'] as const;
+export type OutboundEmailKind = (typeof OUTBOUND_EMAIL_KINDS)[number];
+export const OUTBOUND_EMAIL_STATUSES = ['DRAFT', 'READY', 'SENDING', 'SENT', 'DISCARDED'] as const;
+export type OutboundEmailStatus = (typeof OUTBOUND_EMAIL_STATUSES)[number];
+
+/**
+ * Tanda 26: `outboundEmail` («Bandeja de salida», Twenty App). A draft prepared by the runtime
+ * (status DRAFT) that the commercial approves and sends with one click: the App workflow sends it
+ * as a reply in the thread (`inReplyTo`) and sets SENT. `emailTo` / `emailSubject` / `emailBody`
+ * are TEXT, written like the draft fields of `commercialHypothesis` (comma separated recipients,
+ * plain-text final body). `inReplyTo` = Message-ID (RFC 2822, with angle brackets) of the last
+ * email of the thread.
+ */
+export interface TwentyOutboundEmail extends TwentySystemFields {
+  name: string | null;
+  kind: OutboundEmailKind | null;
+  status: OutboundEmailStatus | null;
+  emailTo: string | null;
+  emailSubject: string | null;
+  emailBody: string | null;
+  inReplyTo: string | null;
+  sentAt: string | null;
+  tenantId: string | null;
+  companyId: string | null;
+  personId: string | null;
+  opportunityId: string | null;
+  commercialHypothesisId: string | null;
 }
 
 export function links(url: string, label = ''): TwentyLinks {

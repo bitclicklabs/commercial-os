@@ -39,7 +39,7 @@ function recordingFetch(records: Array<Record<string, unknown>>) {
 
 describe('tenant filter in the Twenty client', () => {
   it('the App objects are tenant scoped; the standard ones are not', () => {
-    expect([...TENANT_SCOPED_OBJECTS].sort()).toEqual(['agentOsDailyMetrics', 'agentRunSummaries', 'commercialHypotheses', 'commercialSignals', 'researches']);
+    expect([...TENANT_SCOPED_OBJECTS].sort()).toEqual(['agentOsDailyMetrics', 'agentRunSummaries', 'commercialHypotheses', 'commercialSignals', 'outboundEmails', 'researches']);
   });
 
   it('builds the filter: exact tenant, plus the records without tenant for the owner', () => {

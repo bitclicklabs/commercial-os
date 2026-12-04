@@ -11,7 +11,9 @@
  * `calendarChannelEventAssociations` (read only), the `[in]` and range (`gte`/`lte`/`gt`/`lt`)
  * filters, `expandRelations` (depth 1) and `hiddenObjects` (an object the API key cannot see).
  * Tanda 23: the mail objects `messages`, `messageParticipants` and `messageThreads` (read only,
- * as Twenty imports them from the connected mailbox).
+ * as Twenty imports them from the connected mailbox), with `headerMessageId`. Tanda 26: the App
+ * object `outboundEmails` («Bandeja de salida»); `hiddenObjects.add('outboundEmails')` stands for
+ * a workspace where the App version that declares it is not synced yet (400 like the server).
  */
 import { randomUUID } from 'node:crypto';
 import { TwentyClient } from '../../src/integrations/twenty/index.js';
@@ -36,6 +38,7 @@ const SINGULAR: Record<string, string> = {
   messages: 'Message',
   messageParticipants: 'MessageParticipant',
   messageThreads: 'MessageThread',
+  outboundEmails: 'OutboundEmail',
 };
 /** `opportunity.stage` options of a default Twenty workspace, in order (GET /rest/open-api/core, tanda 19). */
 export const DEFAULT_OPPORTUNITY_STAGES = ['NEW', 'SCREENING', 'MEETING', 'PROPOSAL', 'CUSTOMER'];
@@ -47,6 +50,8 @@ const SELECTS: Record<string, Record<string, string[]>> = {
   commercialHypotheses: { status: ['PROPOSED', 'VALIDATED', 'REJECTED', 'EXPIRED'] },
   agentRunSummaries: { outcome: ['SUCCESS', 'PARTIAL', 'FAILED', 'CANCELLED'] },
   tasks: { status: ['TODO', 'IN_PROGRESS', 'DONE'] },
+  // Tanda 26: the «Bandeja de salida» of the Twenty App.
+  outboundEmails: { kind: ['FOLLOW_UP', 'RECONNECT', 'REPLY', 'MEETING'], status: ['DRAFT', 'READY', 'SENDING', 'SENT', 'DISCARDED'] },
 };
 
 function splitTopLevel(s: string): string[] {
@@ -120,7 +125,8 @@ export class FakeTwenty {
     | 'calendarChannelEventAssociations'
     | 'messages'
     | 'messageParticipants'
-    | 'messageThreads',
+    | 'messageThreads'
+    | 'outboundEmails',
     Rec[]
   > &
     Record<string, Rec[] | undefined> = {
@@ -141,6 +147,7 @@ export class FakeTwenty {
     messages: [],
     messageParticipants: [],
     messageThreads: [],
+    outboundEmails: [],
   };
   /**
    * Expand relations with `depth=1` like the real server (tanda 22, verified on Twenty 2.45): lists
@@ -263,7 +270,9 @@ export class FakeTwenty {
       const defaults: Rec =
         plural === 'noteTargets'
           ? { noteId: null, targetCompanyId: null, targetPersonId: null, targetOpportunityId: null, targetCommercialHypothesisId: null }
-          : plural === 'taskTargets'
+          : plural === 'outboundEmails'
+            ? { name: null, kind: null, status: 'DRAFT', emailTo: null, emailSubject: null, emailBody: null, inReplyTo: null, sentAt: null, tenantId: null, companyId: null, personId: null, opportunityId: null, commercialHypothesisId: null }
+            : plural === 'taskTargets'
             ? { taskId: null, targetCompanyId: null, targetPersonId: null, targetOpportunityId: null, targetCommercialHypothesisId: null, targetCommercialSignalId: null }
             : plural === 'tasks'
               ? { title: null, bodyV2: null, dueAt: null, status: 'TODO', assigneeId: null }

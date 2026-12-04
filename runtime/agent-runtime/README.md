@@ -1468,6 +1468,8 @@ Las de Twenty usan `TWENTY_BASE_URL` y `TWENTY_API_KEY` y tienen `outputTrust = 
 | `append_crm_task_section` | `LOW_WRITE` | Sí | Tanda 24: añade una sección markdown **al final** del cuerpo de una tarea vinculada a la Oportunidad indicada, una vez por cabecera; nunca cambia el texto existente, el título, el estado ni el vencimiento, y no escribe en una tarea `DONE`. Solo el MeetingSyncAgent |
 | `read_setter_crm` | `READ` | No | — (una lectura por `op`: buzón de una ventana, direcciones con mensajes anteriores, mensajes de unas direcciones, oportunidades abiertas por etapa, tareas del sistema vencidas, señal de unas hipótesis, nombres de empresa; lo ilegible vuelve como `no_disponible`; salida `untrusted`). Solo el SetterReportAgent |
 | `create_report_note` | `LOW_WRITE` | Sí | Nota interna **sin destinos** (no se vincula a ningún registro), idempotente por título entre las notas de los últimos 14 días; una existente se devuelve sin editarla. Solo el SetterReportAgent |
+| `prepare_outbox_draft` | `LOW_WRITE` | Sí | Tanda 26: pone en la Bandeja de salida (`outboundEmail`, estado `DRAFT`) el borrador que ya está en una tarea, la enlaza con un TaskTarget y añade al cuerpo la línea «Apruébalo y envíalo desde la Bandeja de salida: <enlace>». Nunca para un destinatario de la lista de supresión (si la lista no se puede leer, no crea nada). Idempotente por tarea y toque. Sin la App sincronizada responde `unavailable`. **No envía nada**. FollowUpAgent e InboxAgent |
+| `list_stuck_outbox_drafts` | `READ` | No | — (tanda 26: registros de la Bandeja de salida del tenant que llevan más de 30 minutos en `SENDING`; `unavailable` sin la App sincronizada; salida `untrusted`). Solo el FollowUpAgent |
 | `fetch_url` | `READ` | No | — (consulta [Seguridad del contenido web](#seguridad-del-contenido-web)) |
 | `render_url` | `READ` | No | — (consulta [Render de JavaScript](#render-de-javascript-render_url)) |
 | `catalog_search_products` | `READ` | No | — (consulta [Catálogo](#catálogo-catalog-service); salida `untrusted`) |
@@ -2842,6 +2844,40 @@ Lectura de `messages`, `messageParticipants` y `messageThreads`, y la visibilida
 ### Tests
 
 `test/unit/followup-sequences.test.ts` (reglas, lector del buzón, secuencia, caso Adpan, `dry_run`, marcador `FIELD_RESTRICTED` y títulos en los dos formatos).
+
+## Bandeja de salida (tanda 26)
+
+El sistema prepara; el comercial aprueba y lanza el envío con un clic; nada sale sin esa acción humana. Cada borrador que hoy va en una tarea («Seguimiento N — X 🔔», «Retomar conversación con X 🔔», «Responder a X 📬», «Cerrar reunión con X 📅») se crea además como un registro `outboundEmail` de la Twenty App en estado `DRAFT`. El workflow de la App (no lo gestiona el runtime) lo envía como respuesta en el hilo cuando el comercial lo aprueba.
+
+### Qué crea el runtime
+
+- `name`: el título de la tarea sin el emoji (las respuestas llevan además la hora de recepción), `kind` (`FOLLOW_UP`, `RECONNECT`, `REPLY` o `MEETING`), `status = DRAFT`, `tenantId` y las relaciones disponibles (`companyId`, `personId`, `opportunityId`, `commercialHypothesisId`).
+- `emailTo`, `emailSubject` y `emailBody` en el mismo formato que los campos de borrador de `commercialHypothesis`: destinatarios separados por comas y el texto final ya validado por código, el mismo de la tarea.
+- `inReplyTo`: el Message-ID RFC 2822 del último correo del hilo. En Twenty es el campo `headerMessageId` del objeto estándar `message` (por ejemplo, `<1584479801.576052.1791302203282@email.ionos.es>`). En las respuestas del InboxAgent es el Message-ID del correo entrante que lee por IMAP.
+- Un TaskTarget `targetOutboundEmailId` que une la tarea y el registro, y la línea «Apruébalo y envíalo desde la Bandeja de salida: <enlace>» al final del cuerpo de la tarea.
+
+Hay un registro por tarea y toque: una segunda ejecución reutiliza el registro con el mismo `name`, `kind` e `inReplyTo` enlazado a esa tarea (o adopta uno huérfano). Una tarea de respuesta reutilizada por una respuesta nueva recibe un registro nuevo.
+
+### Lista de supresión
+
+Nunca se crea un registro para un destinatario de la nota «Lista de supresión — NO contactar» (dirección exacta o `@dominio`). Si la lista no se puede leer, tampoco se crea (cierre de seguridad) y la tarea lo dice. El borrador sigue en la tarea en los dos casos. Contador `outbox_suppressed` (y `outbox_suppression_unavailable`).
+
+### Antes y después de sincronizar la App
+
+- **Antes**: el objeto no existe (la API responde 400 o 404). La tarea se crea igual con el borrador y la línea «Bandeja de salida no disponible…»; la ejecución termina bien. Contador `outbox_unavailable`.
+- **Después**: cada borrador nuevo crea su registro. Las tareas ya creadas no se rellenan hacia atrás.
+
+### Al enviar (`SENT`)
+
+El webhook `outboundEmail.updated` con `status = SENT` de un registro del tenant propio (un registro de otro tenant se ignora): pasa a `DONE` las tareas enlazadas que sigan abiertas, registra la auditoría `email.outbound_sent` (solo ids) y emite el evento `email.outbound_sent` (ids, `kind` y dominios de destino, nunca direcciones). Un `SENT` repetido no duplica nada. No se vuelve a comprobar la lista de supresión: el registro ya pasó ese filtro. No se escribe en `email_sends`: las métricas de setter cuentan el correo una vez, como la copia que Twenty importa de «Enviados».
+
+### Envío fallido
+
+El FollowUpAgent (08:30) busca los registros que llevan más de 30 minutos en `SENDING` y crea «Revisar envío fallido — <nombre del registro> ⚠️», una vez por registro (tarea anclada al registro, `scope: 'ever'`; auditoría `email.outbound_failed_task`).
+
+### Tests
+
+`test/unit/outbox.test.ts` y `test/integration/outbox-webhook.test.ts`. El Twenty simulado (`test/helpers/fake-twenty.ts`) tiene la tabla `outboundEmails`; `hiddenObjects.add('outboundEmails')` simula la App sin sincronizar.
 
 ## Reuniones: huecos y detección (tanda 22)
 

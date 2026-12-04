@@ -388,7 +388,8 @@ describe('FollowUpAgent: «retomar conversación» (the Adpan case)', () => {
     expect(md).toContain('**Para:** comercial@adpan.es');
     expect(prompt0(s)).toContain('"nombre": "Marta Gil"');
     expect(md).toContain('Último mensaje del cliente: 2026-10-22 07:28');
-    const targets = s.fake.tables.taskTargets.filter((x) => x.taskId === t.id);
+    // Tanda 26: the outboundEmail of the Bandeja de salida is linked too (checked in outbox.test.ts).
+    const targets = s.fake.tables.taskTargets.filter((x) => x.taskId === t.id && !x.targetOutboundEmailId);
     expect(targets.map((x) => x.targetOpportunityId ?? x.targetCompanyId).sort()).toEqual([String(s.o.id), String(s.c.id)].sort());
     const prompt = s.provider.requests[0]!.messages[0]!.content;
     expect(prompt).toContain('Modo: conversacion');

@@ -13,6 +13,7 @@
  * `GET /rest/open-api/core`. Since tanda 22 it also has the (empty) calendar objects and the `[in]`
  * and range filters: an experiment run sees «no calendar channel», like a workspace without one.
  * Since tanda 23 the (empty) mail objects too: «no messages», like a workspace without a mailbox.
+ * Since tanda 26 the App object `outboundEmails` («Bandeja de salida»).
  */
 import { randomUUID } from 'node:crypto';
 import { TwentyClient } from './client.js';
@@ -37,6 +38,7 @@ const SINGULAR: Record<string, string> = {
   messages: 'Message',
   messageParticipants: 'MessageParticipant',
   messageThreads: 'MessageThread',
+  outboundEmails: 'OutboundEmail',
 };
 /** `opportunity.stage` options of a default Twenty workspace, in order (tanda 19). */
 const OPPORTUNITY_STAGES = ['NEW', 'SCREENING', 'MEETING', 'PROPOSAL', 'CUSTOMER'];
@@ -49,6 +51,8 @@ const SELECTS: Record<string, Record<string, string[]>> = {
   agentRunSummaries: { outcome: ['SUCCESS', 'PARTIAL', 'FAILED', 'CANCELLED'] },
   opportunities: { stage: OPPORTUNITY_STAGES },
   tasks: { status: ['TODO', 'IN_PROGRESS', 'DONE'] },
+  // Tanda 26: the «Bandeja de salida» of the Twenty App.
+  outboundEmails: { kind: ['FOLLOW_UP', 'RECONNECT', 'REPLY', 'MEETING'], status: ['DRAFT', 'READY', 'SENDING', 'SENT', 'DISCARDED'] },
 };
 
 function splitTopLevel(s: string): string[] {
@@ -187,7 +191,9 @@ export class MemoryTwenty {
       const defaults: Rec =
         plural === 'noteTargets'
           ? { noteId: null, targetCompanyId: null, targetPersonId: null, targetOpportunityId: null, targetCommercialHypothesisId: null }
-          : plural === 'taskTargets'
+          : plural === 'outboundEmails'
+            ? { name: null, kind: null, status: 'DRAFT', emailTo: null, emailSubject: null, emailBody: null, inReplyTo: null, sentAt: null, tenantId: null, companyId: null, personId: null, opportunityId: null, commercialHypothesisId: null }
+            : plural === 'taskTargets'
             ? { taskId: null, targetCompanyId: null, targetPersonId: null, targetOpportunityId: null, targetCommercialHypothesisId: null, targetCommercialSignalId: null }
             : plural === 'tasks'
               ? { title: null, bodyV2: null, dueAt: null, status: 'TODO', assigneeId: null }

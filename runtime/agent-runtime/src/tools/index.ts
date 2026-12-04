@@ -14,6 +14,7 @@ import { createListEmailMessagesTool, createListOpportunityFollowUpContextTool, 
 import { createListCalendarEventsTool, createListOpenOpportunitiesTool, createMarkOpportunityMeetingTool } from './twenty/meeting-tools.js';
 import { createAppendCrmTaskSectionTool, createGetMeetingBriefContextTool } from './twenty/meeting-brief-tools.js';
 import { createCreateReportNoteTool, createReadSetterCrmTool } from './twenty/setter-tools.js';
+import { createListStuckOutboundEmailsTool, createPrepareOutboundEmailTool } from './twenty/outbox-tools.js';
 import {
   createCreateAgentRunSummaryTool,
   createCreateHypothesisTool,
@@ -92,6 +93,9 @@ export function registerTwentyTools(registry: ToolRegistry, twenty: TwentyClient
   // Setter metrics (tanda 24): the weekly report reads its CRM sources and writes one untargeted note.
   registry.register(createReadSetterCrmTool(deps));
   registry.register(createCreateReportNoteTool(deps));
+  // Bandeja de salida (tanda 26): the outbound drafts the commercial approves and sends with one click.
+  registry.register(createPrepareOutboundEmailTool(deps));
+  registry.register(createListStuckOutboundEmailsTool(deps));
   return registry;
 }
 

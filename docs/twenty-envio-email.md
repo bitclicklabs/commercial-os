@@ -248,7 +248,7 @@ Si se queda en **Sending**, el envío falló o está en curso: abre la ejecució
 
 ## Enviar seguimientos y respuestas desde la Bandeja de salida
 
-> **Novedad (tanda 26, 2026-12-04).** Hasta ahora solo el **primer correo** se enviaba desde Twenty (los campos de la hipótesis y el workflow de arriba). Los seguimientos, «Retomar conversación», las respuestas y «Cerrar reunión» dejaban el borrador en una Task y tú lo copiabas al webmail. Desde la tanda 26 también salen desde Twenty, **como respuesta en el mismo hilo**. Los nombres exactos de campos, opciones y vistas están pendientes de reconciliar con la implementación `[POR CONFIRMAR]`.
+> **Novedad (tanda 26, 2026-12-04).** Hasta ahora solo el **primer correo** se enviaba desde Twenty (los campos de la hipótesis y el workflow de arriba). Los seguimientos, «Retomar conversación», las respuestas y «Cerrar reunión» dejaban el borrador en una Task y tú lo copiabas al webmail. Desde la tanda 26 también salen desde Twenty, **como respuesta en el mismo hilo**. Los nombres exactos de campos, opciones y vistas están pendientes de reconciliar con la implementación.
 
 > **Importante:** la regla no cambia (nivel 1 de autonomía). **Nada sale sin tu aprobación y sin tu clic**: el sistema solo crea el borrador; tú lo apruebas y lanzas el workflow.
 
@@ -297,7 +297,7 @@ Los agentes crean el registro en **Borrador** **además de la Task** de siempre;
    - Que ni la dirección ni el dominio están en la nota `Lista de supresión — NO contactar`. **El workflow no lo comprueba.**
    - Que no superas el ritmo del día del [plan de warm-up](email-warmup.md).
 1. Cambia el **Estado** a **Aprobado**.
-1. Abre el menú de comandos del registro (Cmd/Ctrl+K) y pulsa el workflow **Commercial OS · Enviar correo de la bandeja** `[POR CONFIRMAR: nombre del comando en el menú]`. Twenty lo lanza sin otra confirmación: tu confirmación es el *Aprobado*.
+1. Abre el menú de comandos del registro (Cmd/Ctrl+K) y pulsa el workflow **Commercial OS · Enviar correo de la bandeja** (el comando lleva el nombre del workflow; se comprueba al activarlo tras el merge). Twenty lo lanza sin otra confirmación: tu confirmación es el *Aprobado*.
 1. Recarga el registro y comprueba que el **Estado** es **Enviado**.
 
 Si no quieres enviarlo, pon **Descartado**. No se borra: queda como histórico.

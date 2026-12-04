@@ -305,7 +305,7 @@ Origen: deudas acumuladas, a petición del usuario tras cerrar el AI Setter. Sin
 | Runbook sin `[POR CONFIRMAR]` y sección «Worktrees y archivo» | `chore/tanda25` | PM | ✅ |
 
 
-## Tanda 26 — Bandeja de salida 🚧 (en curso, 2026-12-04)
+## Tanda 26 — Bandeja de salida ✅ (cerrada, 2026-12-04; suite 1456, desplegada; la Bandeja de salida se activa con los pasos Admin del runbook)
 
 Origen: petición del usuario del 2026-12-04. Hoy solo el **primer correo** sale desde Twenty (campos de la hipótesis, aprobación y workflow). Los seguimientos, «Retomar conversación», las respuestas y «Cerrar reunión» dejaban el borrador en una Task y el comercial copiaba y pegaba en el webmail. La tanda 26 los lleva a Twenty **sin subir el nivel de autonomía**: el sistema prepara, el comercial aprueba y pulsa. Detalle en [twenty-envio-email.md](twenty-envio-email.md#enviar-seguimientos-y-respuestas-desde-la-bandeja-de-salida) y [ai-setter.md](ai-setter.md#tanda-26-bandeja-de-salida).
 

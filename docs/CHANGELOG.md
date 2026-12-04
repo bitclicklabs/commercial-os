@@ -244,7 +244,7 @@ Integración de `feat/mvp0-bootstrap` en `main` (PR #1).
 - Runbook: cerrados los `[POR CONFIRMAR]` de las tandas 21–22; nueva sección «Worktrees y archivo».
 
 
-## 2026-12-04 — Tanda 26 (en curso): bandeja de salida
+## 2026-12-04 — Tanda 26 (cerrada): bandeja de salida
 
 - Bandeja de salida en Twenty: objeto nuevo **Correo saliente** (`outboundEmail`) con tipo (Seguimiento, Retomar conversación, Respuesta, Cerrar reunión), estado (Borrador → Aprobado → Enviando → Enviado, o Descartado), destinatario, asunto, cuerpo, Message-ID al que responde, fecha de envío y relaciones con empresa, persona, oportunidad e hipótesis; vista kanban «Correos · Bandeja de salida». `[POR CONFIRMAR]` contra la implementación.
 - Envío desde Twenty de seguimientos, «Retomar conversación», respuestas y «Cerrar reunión»: los agentes crean el registro en Borrador además de la Task; el comercial lo revisa, lo aprueba y lanza el workflow «Commercial OS · Enviar correo de la bandeja», que envía desde su cuenta como respuesta en el mismo hilo (`SEND_EMAIL` con `inReplyTo`) y lo marca Enviado. Al pasar a Enviado, el sistema cierra la Task y lo audita; un envío atascado más de 30 min crea la Task «Revisar envío fallido — X ⚠️». Antes de sincronizar la App, todo sigue como antes. Nivel 1 intacto.

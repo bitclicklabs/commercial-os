@@ -558,7 +558,7 @@ Es el tablero de envíos del comercial. Las vistas anteriores (**Señales · Col
 
 ## Activar la Bandeja de salida (tanda 26)
 
-Desde la tanda 26, los seguimientos, «Retomar conversación», las respuestas y «Cerrar reunión» se envían desde Twenty desde un objeto nuevo, **Correo saliente** (`outboundEmail`). Qué es y cómo lo usa el comercial: [Enviar seguimientos y respuestas desde la Bandeja de salida](twenty-envio-email.md#enviar-seguimientos-y-respuestas-desde-la-bandeja-de-salida). Esta sección es el procedimiento de activación **tras el merge**. Los nombres y comandos marcados `[POR CONFIRMAR]` dependen de la implementación.
+Desde la tanda 26, los seguimientos, «Retomar conversación», las respuestas y «Cerrar reunión» se envían desde Twenty desde un objeto nuevo, **Correo saliente** (`outboundEmail`). Qué es y cómo lo usa el comercial: [Enviar seguimientos y respuestas desde la Bandeja de salida](twenty-envio-email.md#enviar-seguimientos-y-respuestas-desde-la-bandeja-de-salida). Esta sección es el procedimiento de activación **tras el merge**. Los nombres y comandos marcados dependen de la implementación.
 
 **Quién:** el PM o el usuario, con acceso a **Settings** de Twenty. Ningún agente lo lanza.
 
@@ -590,24 +590,24 @@ Desde la tanda 26, los seguimientos, «Retomar conversación», las respuestas y
    pnpm twenty:send-outbox-workflow --apply   # crea «Commercial OS · Enviar correo de la bandeja» en BORRADOR
    ```
 
-   Si faltan los campos del paso 1, `--apply` se detiene con `blocked`. Si el workflow ya existe, no lo toca. El script no lo activa `[POR CONFIRMAR: comportamiento idéntico a twenty:send-workflow]`.
+   Si faltan los campos del paso 1, `--apply` se detiene con `blocked`. Si el workflow ya existe, no lo toca. El script no lo activa (mismo comportamiento que `twenty:send-workflow`; antes de sincronizar la App, la simulación devuelve `objectFound: false`).
 
 1. **Revierte el rol.** Revoca la key temporal en **Settings → APIs & Webhooks**, o devuelve el rol **Agent runtime** a la key del runtime. Después comprueba que el runtime sigue sin ver tools de correo, con el comando de [Rol de la API key de Twenty](#rol-de-la-api-key-de-twenty): el resultado esperado es `0` (`send_email=0`).
 
-   > **Nota:** el rol «Agent runtime» debe poder leer y escribir `outboundEmail` (el runtime crea el registro en `Borrador` y cierra la Task), igual que con `tasks` y `taskTargets`. Si el rol se creó con permisos por objeto, añádelo `[POR CONFIRMAR]`.
+   > **Nota:** el rol «Agent runtime» debe poder leer y escribir `outboundEmail`. El rol actual tiene permisos globales de lectura y escritura de registros, así que lo cubre **sin cambios** (comprobado el 2026-12-04). Solo si el rol se hubiera creado con permisos por objeto habría que añadirlo.
 
 1. **Activa el workflow en Twenty.** Abre **Workflows → Commercial OS · Enviar correo de la bandeja**, revisa los pasos y pulsa **Activate**. Es una decisión del usuario: el sistema no lo activa. Comprueba que el envío usa `inReplyTo` con el **Message-ID** del registro y que el remitente es `{{trigger.metadata.workspaceMemberId}}`.
 1. **Haz una prueba controlada.** Elige un registro en `Borrador` y pon como destinatario **una dirección tuya**. Apruébalo y lanza el workflow. Comprueba que:
    - llega **dentro del hilo** del mensaje original (mismo asunto con «Re:», agrupado en la conversación);
    - el estado pasa a `Enviado` y se rellena la fecha de envío;
-   - la Task asociada se cierra y aparece la entrada en la auditoría `[POR CONFIRMAR: acción de auditoría]`;
+   - la Task asociada se cierra y aparece la entrada en la auditoría (acción `email.outbound_sent`, solo ids; y el evento `email.outbound_sent`);
    - si lanzas el workflow otra vez, se detiene en el filtro sin enviar.
 
    Devuelve el destinatario al del cliente (o descarta el registro de prueba) antes de usarlo de verdad.
 
 ### Variables y parámetros
 
-`[POR CONFIRMAR]` si la tanda añade variables nuevas (por ejemplo, el plazo de 30 minutos para dar un envío por atascado). Si las hay, defínelas en `deployments/.env` y recrea `pxos-runtime`; consulta [Variables del runtime](#variables-del-runtime).
+La tanda no añade variables de entorno: el plazo de 30 minutos es fijo y la comprobación de envíos atascados la hace el chequeo diario de las 08:30 (puede tardar hasta un día en convertirse en Task). Consulta [Variables del runtime](#variables-del-runtime).
 
 ## Activar el calendario en Twenty
 
@@ -996,8 +996,8 @@ ORDER BY created_at DESC;
 | Las cifras del resumen semanal salen a 0, muy bajas o como n/d | Pocos envíos esa semana; el historial se perdió el 2026-11-26 (la semana anterior sale a cero; las comparaciones son fiables desde la semana del 30/11); n/d significa que una fuente no se pudo leer (por ejemplo, los correos de Twenty), no que valga 0 | Contrasta con `GET /metrics/setter` y lee el motivo del n/d. Si el buzón no se lee, revisa la visibilidad **Share everything**. |
 | El workflow de la Bandeja de salida no envía: el registro sigue en `Aprobado` o la ejecución se detiene en el filtro | El workflow no está activo (se crea en borrador y lo activa el usuario); el estado no es `Aprobado`; destinatario, asunto o cuerpo están vacíos; la cuenta conectada del usuario que lo pulsa no tiene SMTP o está desconectada; faltan los campos de la App (no se sincronizó) | 1) Abre **Workflows → Runs** y mira en qué paso se detuvo. 2) Comprueba que el workflow está **Active**. 3) Revisa el estado y los campos del registro. 4) Comprueba en **Settings → Accounts** que tu cuenta tiene SMTP y está conectada. 5) Si faltan campos o la vista, [activa la Bandeja de salida](#activar-la-bandeja-de-salida-tanda-26) desde el paso 1 |
 | El registro se queda en `Enviando` más de 30 minutos | El paso de envío falló (SMTP caído, cuenta desconectada, límite horario de IONOS) o la ejecución sigue en curso. El sistema crea la Task «Revisar envío fallido — {empresa} ⚠️» | **No lances el workflow de nuevo todavía.** Abre **Workflows → Runs**: si el envío falló, corrige la causa y vuelve a poner `Aprobado`; si se completó, el correo salió: pon `Enviado` a mano. Comprueba el ritmo del [warm-up](email-warmup.md) |
-| El correo sale fuera del hilo (el cliente lo ve como conversación nueva) | El registro no tiene el **Message-ID al que responde** (lo rellena el agente al crearlo) o está vacío; el workflow no pasa ese valor como `inReplyTo`; el asunto se editó y el cliente de correo del destinatario separa el hilo | 1) Abre el registro y comprueba el campo del Message-ID. Si está vacío, el agente no encontró el mensaje original (hilo no sincronizado o sin visibilidad **Share everything**). 2) Abre el paso de envío en el workflow y comprueba que `inReplyTo` apunta a ese campo `[POR CONFIRMAR]`. 3) No cambies el asunto «Re: …» del registro. Si ya salió, no se puede deshacer: avisa al cliente solo si hace falta |
-| Pasó a `Enviado` pero la Task no se cierra | Falta `outboundEmail.updated` en el webhook (no se ejecutó `pnpm register:webhook` tras el merge); `TWENTY_WEBHOOK_SECRET` incorrecto (`401`) o ausente (`503`); a Twenty le falta `OUTBOUND_HTTP_ALLOWED_INTERNAL_HOSTS`; el rol «Agent runtime» no puede escribir `tasks`; la Task ya estaba cerrada o el registro no enlaza a ninguna Task | 1) Revisa **Operations** del webhook en **Settings → APIs & Webhooks**. 2) Mira los [logs](#dónde-mirar-los-logs) del runtime y `GET /audit` `[POR CONFIRMAR: acción]`. 3) Comprueba el rol sobre `tasks`. 4) Mientras lo arreglas, cierra la Task a mano: el envío ya está hecho. Twenty no reintenta entregas fallidas |
+| El correo sale fuera del hilo (el cliente lo ve como conversación nueva) | El registro no tiene el **Message-ID al que responde** (lo rellena el agente al crearlo) o está vacío; el workflow no pasa ese valor como `inReplyTo`; el asunto se editó y el cliente de correo del destinatario separa el hilo | 1) Abre el registro y comprueba el campo del Message-ID. Si está vacío, el agente no encontró el mensaje original (hilo no sincronizado o sin visibilidad **Share everything**). 2) Abre el paso de envío en el workflow y comprueba que `inReplyTo` vale `{{…first.inReplyTo}}` (el campo del registro, con el Message-ID entre `<>`). 3) No cambies el asunto «Re: …» del registro. Si ya salió, no se puede deshacer: avisa al cliente solo si hace falta |
+| Pasó a `Enviado` pero la Task no se cierra | Falta `outboundEmail.updated` en el webhook (no se ejecutó `pnpm register:webhook` tras el merge); `TWENTY_WEBHOOK_SECRET` incorrecto (`401`) o ausente (`503`); a Twenty le falta `OUTBOUND_HTTP_ALLOWED_INTERNAL_HOSTS`; el rol «Agent runtime» no puede escribir `tasks`; la Task ya estaba cerrada o el registro no enlaza a ninguna Task | 1) Revisa **Operations** del webhook en **Settings → APIs & Webhooks**. 2) Mira los [logs](#dónde-mirar-los-logs) del runtime y `GET /audit` (acción `email.outbound_sent`). 3) Comprueba el rol sobre `tasks`. 4) Mientras lo arreglas, cierra la Task a mano: el envío ya está hecho. Twenty no reintenta entregas fallidas |
 | Hipótesis duplicadas en Twenty | Fallo de idempotencia | Conserva los datos, anota las `idempotencyKey` afectadas y abre una incidencia. No borres registros sin revisión. |
 
 ## Worktrees y archivo

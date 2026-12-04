@@ -499,7 +499,7 @@ Hasta ahora, un correo sin respuesta se perdía en silencio. Desde la tanda 21, 
 
 1. Abre **Tareas → Tareas · Bandeja** y localiza las que empiezan por «Seguimiento» (llevan el 🔔 al final; las antiguas lo llevan delante).
 1. Lee el cuerpo y decide: enviar el borrador (adáptalo), llamar, o dejarlo correr.
-1. Desde la tanda 26, el seguimiento llega también como registro de la [Bandeja de salida](#aprobar-y-enviar-desde-la-bandeja-de-salida-tanda-26): lo apruebas y lo envías desde Twenty, en el hilo `[POR CONFIRMAR]`. Si aún envías a mano:
+1. Desde la tanda 26, el seguimiento llega también como registro de la [Bandeja de salida](#aprobar-y-enviar-desde-la-bandeja-de-salida-tanda-26): lo apruebas y lo envías desde Twenty, en el hilo. Si aún envías a mano:
 1. Si vas a escribir, **responde en el hilo desde tu correo conectado en Twenty**, **tras comprobar la [lista de supresión](#lista-de-supresión-qué-haces-antes-de-enviar)** como siempre. Importante: envíalo desde la cuenta conectada, porque así el sistema ve que lo enviaste.
 1. Marca la tarea como hecha (*Done*).
 
@@ -552,7 +552,7 @@ Cuando un cliente contesta con interés o con una pregunta, el sistema (que revi
    - Los **huecos propuestos** te vienen bien. Son huecos libres de tu calendario en ese momento; si ya no lo son, cámbialos.
    - Lleva la firma de PubliEXPE («expertos en merchandising») y no mete prisas.
 1. Copia el texto y **responde en el hilo** desde tu correo, con los cambios que quieras. El sistema no envía nada.
-   > **Desde la tanda 26** ya no copias y pegas: apruebas y envías desde la [Bandeja de salida](#aprobar-y-enviar-desde-la-bandeja-de-salida-tanda-26) `[POR CONFIRMAR]`. Este paso vale mientras la App no esté sincronizada.
+   > **Desde la tanda 26** ya no copias y pegas: apruebas y envías desde la [Bandeja de salida](#aprobar-y-enviar-desde-la-bandeja-de-salida-tanda-26). Este paso vale mientras la App no esté sincronizada.
 1. Si el cliente acepta un hueco o propone otro, **crea la reunión en tu calendario de IONOS e invita al cliente por email**, con su dirección como participante.
 1. Marca la tarea como hecha (*Done*).
 
@@ -562,7 +562,7 @@ Cuando un cliente contesta con interés o con una pregunta, el sistema (que revi
 
 ### Aprobar y enviar desde la Bandeja de salida (tanda 26)
 
-> **Novedad (tanda 26, 2026-12-04).** Los seguimientos, «Retomar conversación», las respuestas 📬 y «Cerrar reunión» 📅 **ya no se copian y pegan en el webmail**. El sistema crea, además de la Task, un registro en la **Bandeja de salida** de Twenty. Tú lo revisas, lo apruebas y lo envías desde Twenty, **como respuesta en el mismo hilo**. Sigue valiendo la regla de siempre: **nada sale sin tu aprobación y tu clic.** Los nombres exactos de campos y vistas están por reconciliar con la implementación `[POR CONFIRMAR]`. La guía técnica está en [Enviar seguimientos y respuestas desde la Bandeja de salida](twenty-envio-email.md#enviar-seguimientos-y-respuestas-desde-la-bandeja-de-salida).
+> **Novedad (tanda 26, 2026-12-04).** Los seguimientos, «Retomar conversación», las respuestas 📬 y «Cerrar reunión» 📅 **ya no se copian y pegan en el webmail**. El sistema crea, además de la Task, un registro en la **Bandeja de salida** de Twenty. Tú lo revisas, lo apruebas y lo envías desde Twenty, **como respuesta en el mismo hilo**. Sigue valiendo la regla de siempre: **nada sale sin tu aprobación y tu clic.** Los estados se llaman Borrador, Aprobado, Enviando, Enviado y Descartado, y la vista es «Correos · Bandeja de salida». La guía técnica está en [Enviar seguimientos y respuestas desde la Bandeja de salida](twenty-envio-email.md#enviar-seguimientos-y-respuestas-desde-la-bandeja-de-salida).
 
 **Qué cambia en tu día a día.**
 

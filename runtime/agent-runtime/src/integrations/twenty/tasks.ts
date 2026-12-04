@@ -39,6 +39,8 @@ export interface CrmTaskTargets {
   opportunityId?: string | undefined;
   signalId?: string | undefined;
   hypothesisId?: string | undefined;
+  /** Tanda 26: an `outboundEmail` of the Bandeja de salida (only after the App sync). */
+  outboundEmailId?: string | undefined;
 }
 
 const TARGET_COLUMN: Record<keyof CrmTaskTargets, keyof TwentyTaskTarget> = {
@@ -47,6 +49,7 @@ const TARGET_COLUMN: Record<keyof CrmTaskTargets, keyof TwentyTaskTarget> = {
   opportunityId: 'targetOpportunityId',
   signalId: 'targetCommercialSignalId',
   hypothesisId: 'targetCommercialHypothesisId',
+  outboundEmailId: 'targetOutboundEmailId',
 };
 
 export interface CreateCrmTaskInput {

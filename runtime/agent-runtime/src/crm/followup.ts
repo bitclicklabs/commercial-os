@@ -233,6 +233,8 @@ export interface ConversationMessage {
   text: string | null;
   from: string;
   textRestricted?: boolean;
+  /** Tanda 26: RFC 2822 Message-ID (the reply of the Bandeja de salida goes in this thread). */
+  headerMessageId?: string | null;
 }
 
 export type ConversationPlan =

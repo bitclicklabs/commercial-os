@@ -154,7 +154,7 @@ export function twentyPublicBaseUrl(apiBaseUrl: string, env: NodeJS.ProcessEnv =
 }
 
 /** Link to a record in the Twenty UI. */
-export function twentyRecordUrl(baseUrl: string, objectSingular: 'note' | 'opportunity' | 'company' | 'person' | 'commercialHypothesis', id: string, env: NodeJS.ProcessEnv = process.env): string {
+export function twentyRecordUrl(baseUrl: string, objectSingular: 'note' | 'opportunity' | 'company' | 'person' | 'commercialHypothesis' | 'outboundEmail' | 'task', id: string, env: NodeJS.ProcessEnv = process.env): string {
   return `${twentyPublicBaseUrl(baseUrl, env)}/object/${objectSingular}/${encodeURIComponent(id)}`;
 }
 

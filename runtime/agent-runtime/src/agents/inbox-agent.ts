@@ -59,7 +59,9 @@ import { appendSuppressionEntries, toolError } from '../inbound/suppression-writ
 import { bounceNoteBody, bounceNoteTitle, legacyBounceNoteTitle, legacyReplyNoteTitle, NOTE_CLASSES, replyNoteBody, replyNoteTitle, sanitizeExcerpt } from '../inbound/triage-notes.js';
 import { cleanPersonName, personDisplayName, type PersonSummary } from '../crm/people.js';
 import { opportunityCreatedEvent } from '../crm/opportunities.js';
-import { addBusinessDays, REPLY_TASK_BUSINESS_DAYS, replyTaskBody } from '../crm/reply-task.js';
+import { addBusinessDays, meetingTaskTitle, REPLY_TASK_BUSINESS_DAYS, replyTaskBody, replyTaskTitle } from '../crm/reply-task.js';
+import { headerMessageIdOf } from '../integrations/twenty/messages.js';
+import type { PrepareOutboundEmailOutput } from '../tools/twenty/outbox-tools.js';
 import { NULL_AVAILABILITY, type MeetingAvailability, type MeetingProposal } from '../meetings/types.js';
 import { meetingParagraph, MEETING_SLOTS_IN_DRAFT } from '../inbound/meeting-paragraph.js';
 import { defaultModelRouter, isModelRole, type ModelRole, type ModelRouter } from '../providers/model-router.js';
@@ -87,7 +89,13 @@ export const INBOX_CRM_TOOLS = ['upsert_person', 'upsert_opportunity', 'create_r
 export const INBOX_DRAFT_TOOLS = ['get_hypothesis'] as const;
 /** Tanda 23: the qualification of an INTERESADO reply onto its Opportunity (note + empty standard fields). */
 export const INBOX_QUALIFICATION_TOOL = 'record_opportunity_qualification';
-export const INBOX_TOOLS = ['get_note', 'update_note', 'create_note', 'find_company', ...INBOX_CRM_TOOLS, ...INBOX_DRAFT_TOOLS, INBOX_QUALIFICATION_TOOL] as const;
+/**
+ * Tanda 26: the «Bandeja de salida». The reply draft of the Task also becomes an `outboundEmail`
+ * (DRAFT, `inReplyTo` = the Message-ID of the client's email) linked to the Task, for the commercial
+ * to approve and send with one click. Never for a suppressed recipient.
+ */
+export const INBOX_OUTBOX_TOOL = 'prepare_outbox_draft';
+export const INBOX_TOOLS = ['get_note', 'update_note', 'create_note', 'find_company', ...INBOX_CRM_TOOLS, ...INBOX_DRAFT_TOOLS, INBOX_QUALIFICATION_TOOL, INBOX_OUTBOX_TOOL] as const;
 export const REPLY_RECEIVED_EVENT = 'email.reply_received';
 
 export interface InboxTriageConfig extends ReplyThresholds {
@@ -223,6 +231,14 @@ function zeroCounters() {
     client_windows_relaxed: 0,
     qualifications_recorded: 0,
     qualification_data_discarded: 0,
+    // Tanda 26: Bandeja de salida.
+    outbox_created: 0,
+    outbox_reused: 0,
+    outbox_unavailable: 0,
+    outbox_suppressed: 0,
+    outbox_suppression_unavailable: 0,
+    outbox_no_recipient: 0,
+    outbox_errors: 0,
   };
 }
 
@@ -857,6 +873,36 @@ ${replyDraftNoteSection(prepared.outcome)}
     if (meetingIntent) o.counters.meeting_tasks++;
     if (task.appended) out.signals.push('reply_task_draft_appended');
 
+    // 3b. Tanda 26: the same draft into the Bandeja de salida (DRAFT, reply in the client's thread).
+    //     Never stops the run: before the App sync the Task keeps the draft and says so.
+    if (r.draft?.status === 'created' && o.allowed.has(INBOX_OUTBOX_TOOL)) {
+      const res = await tools.call(INBOX_OUTBOX_TOOL, {
+        taskId: out.taskId,
+        kind: meetingIntent ? 'MEETING' : 'REPLY',
+        name: `${(meetingIntent ? meetingTaskTitle(who) : replyTaskTitle(who)).replace(/\s+\S+$/u, '')} (${r.receivedLocal})`,
+        emailTo: r.draft.to,
+        emailSubject: r.draft.draft.subject,
+        emailBody: r.draft.draft.body,
+        inReplyTo: headerMessageIdOf(msg?.messageId ?? null),
+        companyId: r.companyId,
+        personId: out.personId,
+        opportunityId: out.opportunityId,
+        hypothesisId: r.hypothesisId,
+        suppressionNoteId: cfg.noteId,
+        suppressionNoteTitle: cfg.noteTitle,
+      });
+      o.steps.push(res.step);
+      if (res.result.status !== 'ok') {
+        o.counters.outbox_errors++;
+        out.signals.push('outbox_error');
+      } else {
+        const box = res.result.output as PrepareOutboundEmailOutput;
+        o.counters[`outbox_${box.outcome}`]++;
+        out.signals.push(`outbox_${box.outcome}`);
+        out.outboundEmailId = box.outboundEmailId;
+      }
+    }
+
     // 4. Tanda 23: the qualification onto the Opportunity (INTERESADO with one only). The note
     //    «Cualificación — <empresa> 🧾» gets one section per reply; amount / closeDate are filled
     //    only when empty. A Twenty error stops the run like the rest (retried, idempotent).
@@ -1100,6 +1146,8 @@ interface CrmFollowUp {
   opportunityId: string | null;
   opportunityCreated: boolean;
   taskId: string | null;
+  /** Tanda 26: the outboundEmail of the Bandeja de salida (null: none). */
+  outboundEmailId?: string | null;
   signals: string[];
   /** Tanda 23: what the qualification step wrote (no values). */
   qualification?: { noteId: string | null; noteCreated: boolean; sectionAppended: boolean; amount: string; closeDate: string };

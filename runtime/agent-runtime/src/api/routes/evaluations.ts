@@ -1,7 +1,8 @@
 /**
  * Evaluador HUMAN (LLD v0.2 section 6.4):
  * - POST /webhooks/twenty   - Twenty webhook (signed), maps hypothesis changes to verdicts and
- *                             a fair-level commercialSignal moved to QUALIFIED to `signal.qualified`.
+ *                             a fair-level commercialSignal moved to QUALIFIED to `signal.qualified`,
+ *                             and (tanda 26) an outboundEmail moved to SENT closes its Task.
  * - POST /evaluations/human - manual verdict (also the contract of the Twenty App logic function).
  * - GET  /evaluations       - list verdicts (filters: subject_id, subject_type, feedback, since, agent_execution_id).
  */
@@ -14,6 +15,7 @@ import { linkDetails, resolveHypothesisOrigin } from '../../evaluations/link-res
 import { recordHumanEvaluation } from '../../evaluations/service.js';
 import { authenticateTwentyWebhook, isHypothesisPayload, processTwentyWebhook } from '../../evaluations/twenty-webhook.js';
 import { processEmailStatusChange, type EmailOpsOutcome } from '../../email-ops/service.js';
+import { processOutboundEmailSent, type OutboxSentOutcome } from '../../email-ops/outbox-sent.js';
 import { isSignalPayload, processSignalQualification, type SignalQualificationOutcome } from '../../signals/qualified.js';
 import type { ApiContext } from '../context.js';
 import { HttpError, notFound, parse, serialize, tenantOf } from '../http.js';
@@ -146,6 +148,16 @@ export async function evaluationRoutes(app: FastifyInstance, ctx: ApiContext): P
         req.log.error({ err: (err as Error).message, event: req.body.eventName }, 'email-ops failed');
         email = { status: 'error', message: (err as Error).message.slice(0, 300) };
       }
+      // Tanda 26: outboundEmail -> SENT closes its Task (audit + `email.outbound_sent`, once per record).
+      let outbox: OutboxSentOutcome | null;
+      try {
+        outbox = await processOutboundEmailSent(db, req.body, { defaultTenantId: ctx.config.defaultTenantId, twenty: ctx.twenty, events: ctx.events });
+      } catch (err) {
+        req.log.error({ err: (err as Error).message, event: req.body.eventName }, 'outbox SENT failed');
+        outbox = { status: 'error', outboundEmailId: String(req.body.record.id ?? ''), message: (err as Error).message.slice(0, 300) };
+      }
+      if (outbox?.status === 'ignored' && outbox.foreign_tenant) req.log.warn({ event: req.body.eventName, outbox }, 'outboundEmail webhook of another tenant ignored');
+      if (outbox?.status === 'error') req.log.error({ event: req.body.eventName, outbox }, 'outboundEmail SENT not processed');
       const outcome = await processTwentyWebhook(db, req.body, { defaultTenantId: ctx.config.defaultTenantId, dedupeWindowMs, events: ctx.events });
       if (outcome.status === 'ignored' && outcome.foreign_tenant) {
         req.log.warn({ event: req.body.eventName, recordId: req.body.record.id, tenant: outcome.foreign_tenant }, 'twenty webhook: record of another tenant ignored');
@@ -161,9 +173,9 @@ export async function evaluationRoutes(app: FastifyInstance, ctx: ApiContext): P
         else if (signal.status === 'ignored') req.log.info({ event: req.body.eventName, signal }, 'commercialSignal webhook ignored');
         if (signal.status === 'error') req.log.error({ event: req.body.eventName, signal }, 'signal.qualified not published');
       }
-      req.log.info({ event: req.body.eventName, outcome, email, signal, auth: auth.method }, 'twenty webhook processed');
-      const code = email?.status === 'error' || signal?.status === 'error' ? 502 : outcome.status === 'recorded' ? 201 : signal?.status === 'emitted' ? 202 : 200;
-      return reply.status(code).send({ ...outcome, ...(email ? { email } : {}), ...(signal ? { signal } : {}) });
+      req.log.info({ event: req.body.eventName, outcome, email, signal, outbox, auth: auth.method }, 'twenty webhook processed');
+      const code = email?.status === 'error' || signal?.status === 'error' || outbox?.status === 'error' ? 502 : outcome.status === 'recorded' ? 201 : signal?.status === 'emitted' ? 202 : 200;
+      return reply.status(code).send({ ...outcome, ...(email ? { email } : {}), ...(signal ? { signal } : {}), ...(outbox ? { outbox } : {}) });
     });
   });
 

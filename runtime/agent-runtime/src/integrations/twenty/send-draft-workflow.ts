@@ -55,7 +55,9 @@ const FILTER_IDS = {
 const RECORD_FILTER_GROUP_ID = 'bb019a81-d37f-442e-94e6-da6f0715bdad';
 const RECORD_FILTER_ID = 'ddb86cb4-2700-40c3-acb2-0ca63d8b258e';
 
-const NO_RETRY = { retryOnFailure: { value: 0 }, continueOnFailure: { value: false } };
+/** No retry, no continue: a retried send could duplicate an email (shared with send-outbox-workflow.ts). */
+export const NO_RETRY_OPTIONS = { retryOnFailure: { value: 0 }, continueOnFailure: { value: false } };
+const NO_RETRY = NO_RETRY_OPTIONS;
 
 const fresh = (field: string) => `{{${SEND_DRAFT_STEP_IDS.find}.first.${field}}}`;
 

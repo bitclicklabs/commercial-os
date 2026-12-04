@@ -2398,7 +2398,7 @@ pnpm register:webhook --dry-run
 
 - Desde los contenedores de Twenty, el runtime se alcanza como `http://pxos-runtime:4020` (misma red `pxos-net`). Es el destino por defecto.
 - Si el runtime corre en el host (`pnpm dev`), usa `http://host.docker.internal:<puerto>/webhooks/twenty` y escucha en `RUNTIME_HOST=0.0.0.0`.
-- El script es idempotente: identifica el webhook por la marca `pxos-runtime:human-feedback` en la descripción, lo crea si no existe y si no lo actualiza. Suscribe `commercialHypothesis.updated` (evaluador HUMAN y email-ops), `commercialSignal.updated` y `commercialSignal.created` ([prospección al calificar](#señal-calificada--prospección-dirigida-prospect-on-qualified)). Guarda `TWENTY_WEBHOOK_SECRET` como `secret` del webhook (Twenty firma con él) y nunca lo pone en la URL.
+- El script es idempotente: identifica el webhook por la marca `pxos-runtime:human-feedback` en la descripción, lo crea si no existe y si no lo actualiza. Suscribe `commercialHypothesis.updated` (evaluador HUMAN y email-ops), `commercialSignal.updated` y `commercialSignal.created` ([prospección al calificar](#señal-calificada--prospección-dirigida-prospect-on-qualified)) y, desde la tanda 26, `outboundEmail.updated` ([bandeja de salida](#envío-de-la-bandeja-de-salida-tanda-26)). Guarda `TWENTY_WEBHOOK_SECRET` como `secret` del webhook (Twenty firma con él) y nunca lo pone en la URL.
 - Twenty no tiene un estado "inactivo" para los webhooks: `--pause` deja `operations` vacío. El script nunca borra webhooks.
 - El runtime que recibe el webhook necesita el mismo `TWENTY_WEBHOOK_SECRET` en su entorno.
 
@@ -2961,6 +2961,25 @@ veredicto ACCEPTED (webhook de Twenty o POST /evaluations/human)
 Con los campos de borrador en la hipótesis, una persona revisa y edita el texto en Twenty, pone `Email status = Reviewed` y lanza el workflow manual **Commercial OS · Enviar borrador de email**, que envía desde **su** buzón conectado en Twenty. El runtime no envía ni activa nada: `pnpm twenty:send-workflow` solo crea el workflow en borrador (`--apply`) o muestra su definición (por defecto). Definición en `src/integrations/twenty/send-draft-workflow.ts`; pasos, privacidad y la restricción obligatoria de la API key en [docs/twenty-envio-email.md](../../docs/twenty-envio-email.md).
 
 El prompt pide español de España, tuteo, tono cercano y sin humo comercial, de 120 a 180 palabras, 1 o 2 diferenciales (taller propio, ofertas, trato cercano, precios) y nada inventado: sin nombres de contacto si la hipótesis no tiene decision maker, sin presupuestos ni cantidades estimadas y sin mencionar el CRM ni la IA.
+
+### Envío de la bandeja de salida (tanda 26)
+
+Los seguimientos, «retomar conversación», respuestas y «cerrar reunión» usan el mismo mecanismo que el primer correo, sobre el objeto `outboundEmail` de la Twenty App (**Bandeja de salida**): el runtime escribe el registro con `status = DRAFT`; una persona lo revisa, lo pasa a **Aprobado** (`READY`) y lanza desde el registro el workflow manual **Commercial OS · Enviar correo de la bandeja**. Nada sale sin ese clic.
+
+El workflow (definición en `src/integrations/twenty/send-outbox-workflow.ts`) relee el registro, se detiene salvo que `status = READY` y `emailTo`, `emailSubject` y `emailBody` tengan valor, pone `SENDING`, envía desde el buzón conectado de quien hace clic (mismo cuerpo `<pre>` que el primer correo, sin reintentos) y pone `SENT` con `sentAt` en una sola actualización. Si `inReplyTo` lleva un Message-ID (`<id@host>`), el correo sale como respuesta en el mismo hilo (cabeceras `In-Reply-To` y `References`); vacío, sale como correo nuevo. `sentAt` es la hora a la que empezó el envío (Twenty no tiene variable «ahora»: se toma `updatedAt` del paso que marca `SENDING`). El runtime se entera del `SENT` por el webhook `outboundEmail.updated`.
+
+`pnpm twenty:send-outbox-workflow` crea el workflow en Twenty **en borrador y sin activarlo**:
+
+```sh
+pnpm twenty:send-outbox-workflow           # simulación: comprueba el objeto y sus campos, muestra la definición; no escribe
+pnpm twenty:send-outbox-workflow --apply   # crea el workflow (activate: false) y lo valida con validate_workflow
+pnpm twenty:send-outbox-workflow --apply --sender <workspaceMemberId|connectedAccountId>   # remitente fijo
+```
+
+- Con `--apply` se bloquea (`action: "blocked"`) mientras falte el objeto `outboundEmail` o alguno de sus campos: sincroniza antes la Twenty App.
+- Si ya existe un workflow con ese nombre, no hace nada (`action: "exists"`); edítalo en la UI.
+- Necesita una API key con permiso para gestionar workflows: la key restringida `agent-runtime` no lo tiene. Usa una key temporal de rol Admin y revócala después.
+- Activarlo es una decisión humana: *Workflows → Commercial OS · Enviar correo de la bandeja → Activate*. El script no tiene opción para activar.
 
 ### Cumplimiento (LSSI art. 21)
 

@@ -11,3 +11,7 @@ export const AGENT_RUN_SUMMARY_OBJECT_UNIVERSAL_IDENTIFIER =
 // Métricas diarias del Agent OS (docs/estudio-dashboard-twenty.md). Las escribe el runtime.
 export const AGENT_OS_DAILY_METRIC_OBJECT_UNIVERSAL_IDENTIFIER =
   'b0279962-57bd-4ec4-a95d-c564de6f449a';
+// Tanda 26: bandeja de salida (seguimientos, retomar conversación, respuestas y cerrar reunión).
+// Los registros los escribe el runtime; los envía una persona con el workflow manual.
+export const OUTBOUND_EMAIL_OBJECT_UNIVERSAL_IDENTIFIER =
+  '8e46e8a2-aed9-496e-94e3-9f4e0aec4819';

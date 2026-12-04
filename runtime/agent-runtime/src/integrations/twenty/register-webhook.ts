@@ -1,8 +1,9 @@
 /**
  * `pnpm register:webhook [--url <targetUrl>] [--operations a,b] [--pause] [--dry-run]`
  *
- * Creates or updates (idempotent) the Twenty webhook that feeds the HUMAN evaluator, email-ops
- * and the qualified-signal trigger (`commercialSignal.updated` and `.created`).
+ * Creates or updates (idempotent) the Twenty webhook that feeds the HUMAN evaluator, email-ops,
+ * the qualified-signal trigger (`commercialSignal.updated` and `.created`) and the outbox
+ * (`outboundEmail.updated`).
  * Uses the metadata REST API of Twenty 2.45 (`/rest/metadata/webhooks`). The webhook is
  * identified by its description marker, so re-running updates it in place.
  *
@@ -24,9 +25,10 @@ export const DEFAULT_WEBHOOK_URL = 'http://pxos-runtime:4020/webhooks/twenty';
 /**
  * `commercialHypothesis.updated`: HUMAN evaluator and email-ops. `commercialSignal.updated` and
  * `commercialSignal.created` (tanda 15): a fair signal moved to (or created as) QUALIFIED fires
- * `signal.qualified` -> `prospect-on-qualified`.
+ * `signal.qualified` -> `prospect-on-qualified`. `outboundEmail.updated` (tanda 26): the outbox
+ * send workflow marks a record SENT (with sentAt) and the runtime records the send.
  */
-export const DEFAULT_OPERATIONS = ['commercialHypothesis.updated', 'commercialSignal.updated', 'commercialSignal.created'];
+export const DEFAULT_OPERATIONS = ['commercialHypothesis.updated', 'commercialSignal.updated', 'commercialSignal.created', 'outboundEmail.updated'];
 
 export interface TwentyWebhook {
   id: string;

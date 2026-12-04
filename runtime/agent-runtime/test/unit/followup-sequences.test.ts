@@ -5,7 +5,7 @@
  * the dry run, the restricted-field marker of Twenty and the titles with the emoji last.
  * Fake Twenty + in-memory store + scripted provider: no database, no network.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AgentContext } from '../../src/agents/agent.js';
 import { FollowUpAgent } from '../../src/agents/followup-agent.js';
 import { finalizeFollowUpDraft, followUpFallbackSubject, followUpRuleViolations, parseFollowUpDraft, readableSubject } from '../../src/agents/followup-draft.js';
@@ -145,6 +145,10 @@ describe('sequence rules (pure)', () => {
 
 describe('alert titles with the emoji last, old emoji-first tasks still reused', () => {
   it('revalidation, catalog and lead-time titles: new format, and the old one is found by createCrmTask', async () => {
+    // The fake Twenty stamps createdAt with the real clock: freeze it on the day the test is about.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-26T08:00:00Z'));
+    try {
     const reval = revalidationNoteTitle('prospector-event-exhibitors', 4);
     expect(reval).toBe('Revalidación fallida — prospector-event-exhibitors v4 ⚠️');
     expect(legacyEmojiFirstTitle(reval)).toBe('⚠️ Revalidación fallida — prospector-event-exhibitors v4');
@@ -169,6 +173,9 @@ describe('alert titles with the emoji last, old emoji-first tasks still reused',
     const fresh = await createCrmTask(fake.client(), { title: far.title, body: 'b', legacyTitles: [legacyEmojiFirstTitle(far.title)!] }, { now });
     expect(fresh.created).toBe(true);
     expect(fake.tables.tasks.find((t) => t.id === fresh.taskId)!.title).toBe('Fuera de ventana (2026-11-26): Anuga ⏳');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -381,7 +388,8 @@ describe('FollowUpAgent: «retomar conversación» (the Adpan case)', () => {
     expect(md).toContain('**Para:** comercial@adpan.es');
     expect(prompt0(s)).toContain('"nombre": "Marta Gil"');
     expect(md).toContain('Último mensaje del cliente: 2026-10-22 07:28');
-    const targets = s.fake.tables.taskTargets.filter((x) => x.taskId === t.id);
+    // Tanda 26: the outboundEmail of the Bandeja de salida is linked too (checked in outbox.test.ts).
+    const targets = s.fake.tables.taskTargets.filter((x) => x.taskId === t.id && !x.targetOutboundEmailId);
     expect(targets.map((x) => x.targetOpportunityId ?? x.targetCompanyId).sort()).toEqual([String(s.o.id), String(s.c.id)].sort());
     const prompt = s.provider.requests[0]!.messages[0]!.content;
     expect(prompt).toContain('Modo: conversacion');

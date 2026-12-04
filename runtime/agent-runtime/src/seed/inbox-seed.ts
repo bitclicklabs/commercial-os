@@ -14,8 +14,10 @@
  * `email-reply-draft`, knowledge of the domains email + prospeccion; the draft goes into the
  * Task body, never sent); since tanda 23 `record_opportunity_qualification` (LOW_WRITE: the note
  * «Cualificación — <empresa> 🧾» on the Opportunity and its EMPTY amount / closeDate; only with the
- * skill v2, which stays DRAFT until activated through the Release Gate). No tool can send, move or
- * delete mail.
+ * skill v2, which stays DRAFT until activated through the Release Gate); since tanda 26
+ * `prepare_outbox_draft` (LOW_WRITE: the reply draft also goes into the «Bandeja de salida» as an
+ * `outboundEmail` DRAFT linked to the Task, never for a suppressed recipient; the commercial approves
+ * and sends it with one click). No tool can send, move or delete mail.
  */
 import type { Db } from '../db/client.js';
 import { INBOX_IMPLEMENTATION, INBOX_TOOLS } from '../agents/inbox-agent.js';
@@ -46,8 +48,8 @@ export function desiredInboxVersion(): AgentVersionSpec {
         max_risk_level: 'LOW_WRITE',
         // Per reply note at most: create_note, find_company + (tanda 19) upsert_person,
         // upsert_opportunity, get_company, create_reply_task + (tanda 22) get_hypothesis
-        // + (tanda 23) record_opportunity_qualification.
-        max_calls_per_execution: 2 + 8 * INBOX_MAX_NOTES_PER_RUN,
+        // + (tanda 23) record_opportunity_qualification + (tanda 26) prepare_outbox_draft.
+        max_calls_per_execution: 2 + 9 * INBOX_MAX_NOTES_PER_RUN,
         max_calls_per_tool: {
           get_note: 1,
           update_note: 1,
@@ -59,6 +61,7 @@ export function desiredInboxVersion(): AgentVersionSpec {
           create_reply_task: INBOX_MAX_NOTES_PER_RUN,
           get_hypothesis: INBOX_MAX_NOTES_PER_RUN,
           record_opportunity_qualification: INBOX_MAX_NOTES_PER_RUN,
+          prepare_outbox_draft: INBOX_MAX_NOTES_PER_RUN,
         },
       },
       suppression_note_id: SUPPRESSION_NOTE_ID,
@@ -108,7 +111,7 @@ export function desiredInboxVersion(): AgentVersionSpec {
 export function desiredInboxTask(): TaskSpec {
   return {
     description:
-      'Cada 2 horas lee (solo lectura) el buzón jesus.abril@publiexpe.info y clasifica cada correo nuevo una sola vez: bajas, rebotes y respuestas automáticas por reglas; el resto (interesado, pregunta, no interesado, otro) con una llamada corta al modelo. Las bajas y los "no interesado" explícitos van a la nota "Lista de supresión — NO contactar"; interesados, preguntas y no interesados dejan una nota "Respuesta recibida … 📬" en la empresa; interesados y preguntas, además, la Persona del remitente y una tarea "Responder a … 📬" (o "Cerrar reunión con … 📅" si el cliente propone o acepta una reunión) con el borrador de la contestación para que el comercial lo revise y lo envíe él, y los interesados abren (o reutilizan) la Oportunidad de la empresa; los rebotes duros, una nota "Rebote … ⚠️". No envía, responde, mueve ni borra ningún correo.',
+      'Cada 2 horas lee (solo lectura) el buzón jesus.abril@publiexpe.info y clasifica cada correo nuevo una sola vez: bajas, rebotes y respuestas automáticas por reglas; el resto (interesado, pregunta, no interesado, otro) con una llamada corta al modelo. Las bajas y los "no interesado" explícitos van a la nota "Lista de supresión — NO contactar"; interesados, preguntas y no interesados dejan una nota "Respuesta recibida … 📬" en la empresa; interesados y preguntas, además, la Persona del remitente y una tarea "Responder a … 📬" (o "Cerrar reunión con … 📅" si el cliente propone o acepta una reunión) con el borrador de la contestación para que el comercial lo revise y lo envíe él (si la Bandeja de salida está disponible, el borrador queda también en ella para aprobarlo y enviarlo con un clic en el mismo hilo; nunca a un destinatario de la lista de supresión), y los interesados abren (o reutilizan) la Oportunidad de la empresa; los rebotes duros, una nota "Rebote … ⚠️". No envía, responde, mueve ni borra ningún correo.',
     defaultInput: {},
     schedule: { type: 'CRON', expression: '0 */2 * * *' },
     timezone: 'Europe/Madrid',

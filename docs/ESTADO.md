@@ -304,3 +304,19 @@ Origen: deudas acumuladas, a petición del usuario tras cerrar el AI Setter. Sin
 | 94 worktrees de las tandas 2 a 24 movidos a `_archivo-worktrees/` (nada borrado); checkout `commercial-os` al día en `main` y su trabajo de octubre preservado en `archivo/commercial-os-wip-tanda8`; worktrees que compartían `main` fijados en su commit | — | PM | ✅ |
 | Runbook sin `[POR CONFIRMAR]` y sección «Worktrees y archivo» | `chore/tanda25` | PM | ✅ |
 
+
+## Tanda 26 — Bandeja de salida ✅ (cerrada, 2026-12-04; suite 1456, desplegada; la Bandeja de salida se activa con los pasos Admin del runbook)
+
+Origen: petición del usuario del 2026-12-04. Hoy solo el **primer correo** sale desde Twenty (campos de la hipótesis, aprobación y workflow). Los seguimientos, «Retomar conversación», las respuestas y «Cerrar reunión» dejaban el borrador en una Task y el comercial copiaba y pegaba en el webmail. La tanda 26 los lleva a Twenty **sin subir el nivel de autonomía**: el sistema prepara, el comercial aprueba y pulsa. Detalle en [twenty-envio-email.md](twenty-envio-email.md#enviar-seguimientos-y-respuestas-desde-la-bandeja-de-salida) y [ai-setter.md](ai-setter.md#tanda-26-bandeja-de-salida).
+
+| Pieza | Rama | Agente | Estado |
+|---|---|---|---|
+| **A. Objeto y workflow en Twenty**: objeto «Correo saliente» (`outboundEmail`: nombre, tipo, estado, destinatario, asunto, cuerpo, Message-ID al que responde, fecha de envío; relaciones con empresa, persona, oportunidad e hipótesis), vista kanban «Correos · Bandeja de salida» y workflow «Commercial OS · Enviar correo de la bandeja» (`SEND_EMAIL` con `inReplyTo`), script `pnpm twenty:send-outbox-workflow` | `outboxTwenty26` `[POR CONFIRMAR: rama]` | Opus | 🚧 en curso |
+| **B. Runtime**: los agentes crean el registro en `Borrador` además de la Task (que enlaza a él); al pasar a `Enviado` (webhook `outboundEmail.updated`) cierra la Task y audita; envío atascado más de 30 min → Task «Revisar envío fallido — X ⚠️»; degradación a la Task sola si la App no está sincronizada | `outboxRuntime26` `[POR CONFIRMAR: rama]` | Opus | 🚧 en curso |
+| **C. Docs**: twenty-envio-email.md (sección nueva), guía comercial (de copiar y pegar a aprobar y enviar), ai-setter.md (etapas 3 a 6), runbook (activación y problemas frecuentes), ESTADO y CHANGELOG | `docs/tanda26` (wt26-docs) | Sonnet | ✅ entregado (todo lo que depende de la implementación queda marcado `[POR CONFIRMAR]` para reconciliar al integrar) |
+| Integración, e2e y PR | por definir | PM | ⏳ pendiente |
+
+Notas:
+- **Pendiente del usuario tras el merge** (con key Admin temporal, [procedimiento](runbook-local.md#activar-la-bandeja-de-salida-tanda-26)): sincronizar la App (el plan solo añade), actualizar el webhook (`pnpm register:webhook`, añade `outboundEmail.updated`), crear el workflow (`pnpm twenty:send-outbox-workflow --apply`), revertir el rol y verificar `send_email=0`; después activar el workflow en Twenty.
+- **Decisión de producto:** nivel 1 intacto; nada sale sin la aprobación y el clic del comercial. Antes de sincronizar la App, todo sigue como hoy.
+- **Pendiente al integrar:** reconciliar los `[POR CONFIRMAR]` de los docs con el código (nombres de campos, vista y comando; variables nuevas; acción de auditoría; permisos del rol sobre `outboundEmail`).

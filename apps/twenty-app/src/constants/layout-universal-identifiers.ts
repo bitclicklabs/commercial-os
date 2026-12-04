@@ -8,6 +8,7 @@ export const NAVIGATION_MENU_ITEM_IDS = {
   agentRuns: '766b174f-2f94-4aa5-bda9-4d2b7987e4d5',
   metrics: '9d7274c9-3e08-44d4-932f-679638fa387f',
   runtimeDashboard: 'aaac1eab-e639-43ad-a9dd-88859a5f3515',
+  outbox: '4753d622-5be4-4f95-84ea-3c67fa34fb45',
 } as const;
 
 // Página «Agent OS · Métricas» (STANDALONE_PAGE con widgets nativos).
@@ -120,4 +121,21 @@ export const HYPOTHESES_SENDS_VIEW_IDS = {
   groupReady: 'ff66059e-5b38-4858-86b8-aa29b6da91db',
   groupSending: '5c713c3c-b707-405d-88a4-c3d04c8322dc',
   groupSent: 'df4b6b2d-2316-4ba3-be45-8e2110906af1',
+} as const;
+
+// Tanda 26: «Correos · Bandeja de salida», kanban de outboundEmail por estado.
+export const OUTBOX_VIEW_IDS = {
+  view: '88d15f8d-551f-4477-a229-d1572a27e952',
+  fieldName: '55a96fed-c562-4e1d-b1ee-10c16d15273b',
+  fieldKind: '981f706f-ee0c-4fbb-b0d9-f9e26dc4dadf',
+  fieldEmailTo: '7bbff737-6366-4204-907f-55d633dc260f',
+  fieldCompany: 'f7ed5864-2b73-43ca-b418-f15975a3d6dc',
+  fieldOpportunity: '4ccdd780-537e-4874-928e-e13ddca08f4d',
+  fieldSentAt: 'c8a8c20d-b0a7-4f01-a4d9-70f32360157d',
+  fieldStatus: '62e2c624-2d60-4464-9ca1-0de44f8080ba',
+  groupDraft: '841341db-adb9-4fc4-bcf6-05f2dc534c64',
+  groupReady: 'ef51fea5-91dd-4c3a-bf55-9e27b11a6465',
+  groupSending: 'ec913857-6d7a-4eef-b5de-c18228662547',
+  groupSent: 'f8958fb4-c52c-4df5-a8c6-31e50e283e54',
+  groupDiscarded: 'a74c4882-3462-4da3-bfa8-e896e5e72cb6',
 } as const;

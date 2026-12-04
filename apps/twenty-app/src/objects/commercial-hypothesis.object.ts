@@ -16,7 +16,9 @@ import {
 import {
   COMMERCIAL_HYPOTHESIS_OBJECT_UNIVERSAL_IDENTIFIER,
   COMMERCIAL_SIGNAL_OBJECT_UNIVERSAL_IDENTIFIER,
+  OUTBOUND_EMAIL_OBJECT_UNIVERSAL_IDENTIFIER,
 } from 'src/constants/object-universal-identifiers';
+import { OUTBOUND_EMAIL_FIELD_IDS } from 'src/constants/field-universal-identifiers';
 import { CommercialHypothesisStatus } from 'src/constants/commercial-hypothesis-status';
 
 const EUR_EMPTY_AMOUNT = { amountMicros: null, currencyCode: "'EUR'" };
@@ -234,6 +236,19 @@ export default defineObject({
         relationType: RelationType.MANY_TO_ONE,
         onDelete: OnDeleteAction.SET_NULL,
         joinColumnName: 'decisionMakerId',
+      },
+    },
+    // Tanda 26: correos de la bandeja de salida ligados a la hipótesis (lado inverso).
+    {
+      universalIdentifier: COMMERCIAL_HYPOTHESIS_FIELD_IDS.outboundEmails,
+      type: FieldType.RELATION,
+      name: 'outboundEmails',
+      label: 'Bandeja de salida',
+      icon: 'IconInbox',
+      relationTargetObjectMetadataUniversalIdentifier: OUTBOUND_EMAIL_OBJECT_UNIVERSAL_IDENTIFIER,
+      relationTargetFieldMetadataUniversalIdentifier: OUTBOUND_EMAIL_FIELD_IDS.commercialHypothesis,
+      universalSettings: {
+        relationType: RelationType.ONE_TO_MANY,
       },
     },
   ],

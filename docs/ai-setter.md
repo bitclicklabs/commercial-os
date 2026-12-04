@@ -4,6 +4,8 @@ El **AI Setter** es el papel que el Commercial OS asume desde la tanda 22: **con
 
 Este documento explica el modelo (niveles de autonomía y embudo), el ciclo completo de la tanda A (hecha y probada), las piezas de la tanda B (hecha: secuencias de seguimiento, retomar conversación, cualificación, huecos que respetan el plazo del cliente y títulos sin emoji delante) y las de la tanda C (la última: ficha previa a la reunión, métricas del setter y la regla del «vosotros»). Termina con [el AI Setter completo](#el-ai-setter-completo), el embudo de punta a punta. Lo que haces tú día a día está en la [guía del equipo comercial](guia-comercial.md#responder-y-cerrar-reuniones); la configuración, en el [runbook](runbook-local.md).
 
+> **Nota (tanda 26):** la sección [Tanda 26: bandeja de salida](#tanda-26-bandeja-de-salida) está reconciliada con la implementación.
+
 > **Nota:** la tanda A está reconciliada con la implementación de la tanda 22. La tanda B (tanda 23) está reconciliada con la implementación del FollowUpAgent v2. La tanda C (tanda 24) está reconciliada con la implementación de la ficha previa y de las métricas del setter. Si un nombre de variable, tarea o skill difiere del código, manda el [README del runtime](../runtime/agent-runtime/README.md).
 
 ## Contenido
@@ -18,6 +20,7 @@ Este documento explica el modelo (niveles de autonomía y embudo), el ciclo comp
 1. [La detección de reuniones](#la-detección-de-reuniones)
 1. [Tanda B: secuencias, cualificación y huecos con plazo](#tanda-b-secuencias-cualificación-y-huecos-con-plazo)
 1. [Tanda C: ficha previa, métricas y trato de vosotros](#tanda-c-ficha-previa-métricas-y-trato-de-vosotros)
+1. [Tanda 26: bandeja de salida](#tanda-26-bandeja-de-salida)
 1. [El AI Setter completo](#el-ai-setter-completo)
 1. [Lo que el sistema no hace](#lo-que-el-sistema-no-hace)
 1. [Requisitos](#requisitos)
@@ -52,7 +55,7 @@ Motivos que sostienen la decisión:
 
 ## El embudo por etapas y qué cubre cada tanda
 
-El AI Setter se construye en tres tandas. La **A** (tanda 22) y la **B** (tanda 23) están hechas y probadas; la **C** (tanda 24, en curso) es la última y cierra el embudo.
+El AI Setter se construye en tres tandas, y la [tanda 26](#tanda-26-bandeja-de-salida) añade después el envío desde Twenty de las etapas 3 a 6. La **A** (tanda 22) y la **B** (tanda 23) están hechas y probadas; la **C** (tanda 24, en curso) es la última y cierra el embudo.
 
 | Etapa del embudo | Qué ocurre | Tanda |
 |---|---|---|
@@ -61,6 +64,7 @@ El AI Setter se construye en tres tandas. La **A** (tanda 22) y la **B** (tanda 
 | **Respuesta del cliente → reunión** | Borrador de respuesta, propuesta de huecos, detección de la reunión, tarea de preparación | **A — tanda 22 (hecha y probada)** |
 | **Secuencias y cualificación** | Hasta 2 seguimientos con borrador en el mismo hilo; «Retomar conversación»; cualificación volcada a la Oportunidad; huecos que respetan el plazo del cliente | **B — tanda 23 (hecha)** |
 | **Traspaso y métricas** | Ficha previa a la reunión («Preparar reunión» con ficha), métricas del setter y resumen semanal | **C — tanda 24 (en curso)** |
+| **Envío desde Twenty de las etapas 3 a 6** | Seguimientos, «Retomar conversación», respuestas y «Cerrar reunión» se aprueban y se envían desde la Bandeja de salida, en el mismo hilo | **Tanda 26 (en curso)** |
 
 Las etapas de la Oportunidad en Twenty son `New → Screening → Meeting → Proposal → Customer`. La tanda A toca una sola transición: **a `Meeting`**.
 
@@ -282,6 +286,39 @@ Reglas:
 
 Se ha añadido una regla de conocimiento, `email/trato-vosotros-coherente`, **activa desde el 2026-11-26**: **a una empresa se le escribe siempre de «vosotros», de principio a fin, sin mezclar «te» con «os»**. Nació de una corrección del comercial a un borrador real que empezaba en plural y acababa tuteando a un solo interlocutor. La reciben todas las skills que inyectan el dominio `email`: los borradores de primer contacto, de respuesta y de seguimiento, y la ficha previa.
 
+## Tanda 26: bandeja de salida
+
+> **Estado: hecha (2026-12-04).** Desplegada; la Bandeja de salida se activa al sincronizar la App, actualizar el webhook y crear el workflow (pasos del runbook).
+
+Hasta la tanda 25, solo el **primer correo** de cada hipótesis salía desde Twenty (campos de la hipótesis, aprobación y workflow; véase [Enviar los borradores desde Twenty](twenty-envio-email.md)). Las etapas posteriores del embudo, que son las del AI Setter, dejaban el borrador en una Task y el comercial lo copiaba y pegaba en el webmail. La tanda 26 cierra ese hueco **sin subir el nivel de autonomía**.
+
+### Qué añade
+
+- **Objeto «Correo saliente» / «Bandeja de salida»** (`outboundEmail`) en Twenty, con vista kanban **Correos · Bandeja de salida**. Tipos: `Seguimiento`, `Retomar conversación`, `Respuesta`, `Cerrar reunión`. Estados: `Borrador → Aprobado → Enviando → Enviado`, o `Descartado`.
+- **Los agentes crean el registro en `Borrador` además de la Task**; la Task enlaza a él. Cada registro guarda el Message-ID del mensaje al que responde y se relaciona con empresa, persona, oportunidad e hipótesis.
+- **Workflow «Commercial OS · Enviar correo de la bandeja»**: el comercial revisa y edita, pasa a `Aprobado` y lo lanza. Twenty envía desde su cuenta **como respuesta en el mismo hilo** (`SEND_EMAIL` con `inReplyTo`) y marca `Enviado`.
+- **Cierre y auditoría automáticos:** al pasar a `Enviado` (webhook `outboundEmail.updated`), el sistema cierra la Task y lo registra en la auditoría. Un envío atascado más de 30 minutos crea la Task «Revisar envío fallido — {empresa} ⚠️».
+- **Degradación:** antes de sincronizar la App, todo sigue como hoy (borrador en el cuerpo de la Task).
+
+### Dónde cambia el embudo
+
+| Etapa del embudo | Antes de la tanda 26 | Con la tanda 26 |
+|---|---|---|
+| **3. Sin respuesta** (Seguimiento 1 y 2) | Task 🔔 con el borrador; el comercial copiaba y pegaba. | Task 🔔 **y** registro en la Bandeja de salida; se aprueba y se envía desde Twenty, en el hilo. |
+| **4. Conversación enfriada** («Retomar conversación») | Igual: borrador en la Task. | Igual que la etapa 3: registro de tipo `Retomar conversación`. |
+| **5. Respuesta del cliente** (📬 Responder) | Borrador en la Task. | Registro de tipo `Respuesta`. |
+| **6. Reunión agendada** (📅 Cerrar reunión) | Borrador en la Task. | Registro de tipo `Cerrar reunión`. |
+
+Las etapas 1, 2, 7 y 8 no cambian. El primer envío sigue por su camino (campos de la hipótesis).
+
+### Qué no cambia
+
+- **Nivel 1 intacto.** Nada sale sin la aprobación y el clic del comercial. El runtime **no** envía: solo crea el registro en `Borrador`. El rol «Agent runtime» sigue sin tools de correo (se verifica `send_email=0` tras sincronizar).
+- El runtime contrasta la lista de supresión ANTES de crear el registro: a un destinatario dado de baja (dirección o dominio) nunca le llega un borrador a la bandeja, y si la lista no se puede leer no se crea el registro (el borrador queda en la Task).
+- El sistema ve tu saliente en la carpeta «Enviados» como siempre, así que la secuencia de seguimientos sigue contando los toques.
+
+> **Nota:** la activación (App, webhook, workflow, rol) está en el [runbook](runbook-local.md#activar-la-bandeja-de-salida-tanda-26). La guía del día a día, en [Aprobar y enviar desde la Bandeja de salida](guia-comercial.md#aprobar-y-enviar-desde-la-bandeja-de-salida-tanda-26).
+
 ## El AI Setter completo
 
 Con la tanda C el AI Setter cubre el embudo entero, de la feria a la reunión preparada. Cada etapa tiene una parte del sistema y una tuya; en el nivel 1, **el sistema prepara y tú decides, envías y agendas**.
@@ -305,9 +342,9 @@ flowchart TD
 |---|---|---|
 | **1. Prospección** | Descubre ferias y señales, genera hipótesis con evidencia y las pone en tu cola. | Calificas las ferias y validas o descartas las hipótesis. |
 | **2. Primer envío** | Redacta el borrador (con la presentación de PubliEXPE y la línea de baja), busca el contacto y comprueba la lista de supresión. | Revisas y envías con un clic. |
-| **3. Sin respuesta** | A los 5 días laborables crea «Seguimiento 1» y, después, «Seguimiento 2» (cierre amable), con borrador en el mismo hilo. Se para ante respuesta, rebote o baja. | Revisas y envías cada seguimiento; si no lo envías, no se genera el siguiente. |
-| **4. Conversación enfriada** | Detecta la Oportunidad abierta cuyo último mensaje es nuestro y lleva 5 días laborables o más sin respuesta, y crea «Retomar conversación» con un borrador que retoma el hilo. | Lo revisas y lo envías, o decides no insistir. |
-| **5. Respuesta del cliente** | Triaja el buzón cada 2 horas, redacta la contestación con huecos reales de tu calendario (respetando el plazo del cliente) y vuelca la cualificación a la Oportunidad. | Lees, ajustas y respondes en el hilo. |
+| **3. Sin respuesta** | A los 5 días laborables crea «Seguimiento 1» y, después, «Seguimiento 2» (cierre amable), con borrador en el mismo hilo. Se para ante respuesta, rebote o baja. | Revisas y envías cada seguimiento; si no lo envías, no se genera el siguiente. Desde la tanda 26 se aprueba y se envía desde la [Bandeja de salida](#tanda-26-bandeja-de-salida) de Twenty. |
+| **4. Conversación enfriada** | Detecta la Oportunidad abierta cuyo último mensaje es nuestro y lleva 5 días laborables o más sin respuesta, y crea «Retomar conversación» con un borrador que retoma el hilo. | Lo revisas y lo envías, o decides no insistir. Desde la tanda 26 se aprueba y se envía desde la [Bandeja de salida](#tanda-26-bandeja-de-salida) de Twenty. |
+| **5. Respuesta del cliente** | Triaja el buzón cada 2 horas, redacta la contestación con huecos reales de tu calendario (respetando el plazo del cliente) y vuelca la cualificación a la Oportunidad. | Lees, ajustas y respondes en el hilo. Desde la tanda 26 se aprueba y se envía desde la [Bandeja de salida](#tanda-26-bandeja-de-salida) de Twenty. |
 | **6. Reunión agendada** | Detecta el evento en el calendario, pasa la Oportunidad a `Meeting`, deja una nota y crea «Preparar reunión» con la ficha previa. | Creas la reunión invitando al cliente como participante. |
 | **7. La reunión** | Añade una «Actualización» a la ficha si llegan correos nuevos antes de la reunión. | Lees la ficha, haces la reunión y decides el siguiente paso (propuesta). |
 | **8. Medición** | Cada lunes a las 08:45 deja el resumen semanal con las cifras del embudo y «Para esta semana». | Lo lees, ves dónde se atasca el embudo y actúas sobre «Para esta semana». |

@@ -210,7 +210,16 @@ describe.skipIf(!dbAvailable)('inbound triage: process-inbox -> InboxAgent -> no
     expect(taskMd).toContain('**Asunto:** Re: Material para vuestro stand');
     expect(taskMd).toContain('¿Qué día y hora os vendría bien para una llamada de 30 minutos?');
     expect(taskMd).toContain('PubliEXPE · expertos en merchandising para empresas');
-    expect(fake.tables.taskTargets.map((t) => t.targetOpportunityId ?? t.targetCompanyId ?? t.targetPersonId).sort()).toEqual([opp.id, company.id, carmen.id].sort());
+    // Tanda 26: the 4th target is the outboundEmail of the Bandeja de salida (same draft, DRAFT).
+    expect(fake.tables.taskTargets.filter((t) => !t.targetOutboundEmailId).map((t) => t.targetOpportunityId ?? t.targetCompanyId ?? t.targetPersonId).sort()).toEqual([opp.id, company.id, carmen.id].sort());
+    expect(fake.tables.outboundEmails).toHaveLength(1);
+    const box = fake.tables.outboundEmails[0]!;
+    expect(String(box.tenantId)).toMatch(/^it-/);
+    expect(box).toMatchObject({ kind: 'REPLY', status: 'DRAFT', companyId: company.id, opportunityId: opp.id, personId: carmen.id });
+    expect(String(box.inReplyTo)).toMatch(/^<.+@.+>$/);
+    expect(String(box.emailSubject)).toMatch(/^Re: /);
+    expect(fake.tables.taskTargets.filter((t) => t.targetOutboundEmailId === box.id)).toHaveLength(1);
+    expect(fake.tables.tasks[0]!.bodyV2 && (fake.tables.tasks[0]!.bodyV2 as { markdown: string }).markdown).toContain(`Apruébalo y envíalo desde la Bandeja de salida: http://twenty.test/object/outboundEmail/${String(box.id)}`);
     const interestedNote = notes.find((n) => String(n.title).startsWith('Respuesta recibida'))!;
     expect(fake.tables.noteTargets.filter((t) => t.noteId === interestedNote.id && (t.targetOpportunityId === opp.id || t.targetPersonId === carmen.id))).toHaveLength(2);
     // opportunity.created in the events table (for n8n): ids only.
@@ -258,7 +267,7 @@ describe.skipIf(!dbAvailable)('inbound triage: process-inbox -> InboxAgent -> no
     const trace = await handle.db.query.traces.findFirst({ where: eq(traces.taskRunId, run.id) });
     const steps = await handle.db.query.traceSteps.findMany({ where: eq(traceSteps.traceId, trace!.id), orderBy: traceSteps.sequence });
     expect(steps.filter((s) => s.type === 'MODEL')).toHaveLength(3);
-    expect(steps.map((s) => s.tool).filter(Boolean)).toEqual(['imap.fetch', 'get_note', 'update_note', 'get_company', 'get_hypothesis', 'create_note', 'upsert_person', 'upsert_opportunity', 'create_reply_task', 'find_company', 'create_note']);
+    expect(steps.map((s) => s.tool).filter(Boolean)).toEqual(['imap.fetch', 'get_note', 'update_note', 'get_company', 'get_hypothesis', 'create_note', 'upsert_person', 'upsert_opportunity', 'create_reply_task', 'prepare_outbox_draft', 'find_company', 'create_note']);
   });
 
   it('is idempotent: a second run and a UIDVALIDITY reset change nothing (no LLM, no notes, no events)', async () => {

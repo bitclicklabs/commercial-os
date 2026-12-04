@@ -13,7 +13,7 @@
  * `tenantId` (standard object): the targets carry the tenant.
  */
 import { z } from 'zod';
-import { TWENTY_OBJECTS, type TwentyCommercialHypothesis, type TwentyCommercialSignal } from '../../integrations/twenty/index.js';
+import { TWENTY_OBJECTS, type TwentyCommercialHypothesis, type TwentyCommercialSignal, type TwentyOutboundEmail } from '../../integrations/twenty/index.js';
 import { createCrmTask } from '../../integrations/twenty/tasks.js';
 import { defineTool } from '../types.js';
 import { RecordId, withTwenty, type TwentyToolDeps } from './shared.js';
@@ -34,13 +34,15 @@ export const CreateCrmTaskInput = z.object({
       opportunityId: RecordId.optional(),
       signalId: RecordId.optional(),
       hypothesisId: RecordId.optional(),
+      /** Tanda 26: an `outboundEmail` (the «Revisar envío fallido» task of the FollowUpAgent). */
+      outboundEmailId: RecordId.optional(),
     })
     .strict()
     .default({}),
   /** 'day' (default): reuse a same-title task created today. 'ever': of any day (one task per anchor, forever). */
   scope: z.enum(['day', 'ever']).optional(),
   /** Target a same-title task must already point to (default: the first given, company first). */
-  anchor: z.enum(['companyId', 'personId', 'opportunityId', 'signalId', 'hypothesisId']).optional(),
+  anchor: z.enum(['companyId', 'personId', 'opportunityId', 'signalId', 'hypothesisId', 'outboundEmailId']).optional(),
   /**
    * Tanda 23: older spellings of the title that also count as the same task (e.g. the «emoji
    * first» title from before the change, `legacyEmojiFirstTitle`). A reused task keeps its title.
@@ -86,6 +88,10 @@ export function createCreateCrmTaskTool(deps: TwentyToolDeps) {
         if (t.hypothesisId) {
           const h = await twenty.get<TwentyCommercialHypothesis>(TWENTY_OBJECTS.commercialHypothesis, t.hypothesisId, { depth: 0, tenantId: ctx.tenantId, signal: ctx.signal });
           if (!h) return { status: 'error' as const, code: 'TARGET_NOT_FOUND', message: `commercial hypothesis ${t.hypothesisId} does not exist`, retryable: false };
+        }
+        if (t.outboundEmailId) {
+          const o = await twenty.get<TwentyOutboundEmail>(TWENTY_OBJECTS.outboundEmail, t.outboundEmailId, { depth: 0, tenantId: ctx.tenantId, signal: ctx.signal });
+          if (!o) return { status: 'error' as const, code: 'TARGET_NOT_FOUND', message: `outbound email ${t.outboundEmailId} does not exist`, retryable: false };
         }
         if (input.anchor && !t[input.anchor]) return { status: 'error' as const, code: 'INVALID_ANCHOR', message: `anchor ${input.anchor} is not among the targets`, retryable: false };
         const task = await createCrmTask(

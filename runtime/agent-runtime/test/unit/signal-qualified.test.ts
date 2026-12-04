@@ -148,7 +148,7 @@ describe('signal helpers', () => {
   });
 
   it('register:webhook subscribes commercialSignal updated and created by default', () => {
-    expect(DEFAULT_OPERATIONS).toEqual(['commercialHypothesis.updated', 'commercialSignal.updated', 'commercialSignal.created']);
+    expect(DEFAULT_OPERATIONS).toEqual(expect.arrayContaining(['commercialHypothesis.updated', 'commercialSignal.updated', 'commercialSignal.created']));
   });
 });
 

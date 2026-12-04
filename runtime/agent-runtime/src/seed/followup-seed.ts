@@ -12,6 +12,10 @@
  * for the open opportunities before the meeting stage (`list_open_opportunities`,
  * `list_opportunity_followup_context`). Tool policy: every read once, `create_crm_task` (LOW_WRITE)
  * at most FOLLOWUP_MAX_TASKS_PER_RUN. No tool can send anything or write a hypothesis.
+ * v3 (tanda 26): the «Bandeja de salida». Every drafted follow-up also becomes an `outboundEmail`
+ * (DRAFT) linked to its Task (`prepare_outbox_draft`, LOW_WRITE: never for a suppressed recipient)
+ * that the commercial approves and sends with one click; records left in SENDING for more than 30
+ * minutes get «Revisar envío fallido — X ⚠️» (`list_stuck_outbox_drafts`, READ).
  */
 import type { Db } from '../db/client.js';
 import { FOLLOWUP_IMPLEMENTATION, FOLLOWUP_TOOLS } from '../agents/followup-agent.js';
@@ -39,7 +43,8 @@ export function desiredFollowUpVersion(): AgentVersionSpec {
       tool_policy: {
         allow: [...FOLLOWUP_TOOLS],
         max_risk_level: 'LOW_WRITE',
-        max_calls_per_execution: 5 + FOLLOWUP_MAX_TASKS_PER_RUN,
+        // Tanda 26: + one prepare_outbox_draft per task and one list_stuck_outbox_drafts.
+        max_calls_per_execution: 6 + 2 * FOLLOWUP_MAX_TASKS_PER_RUN,
         max_calls_per_tool: {
           list_sent_hypotheses: 1,
           get_note: 1,
@@ -47,6 +52,8 @@ export function desiredFollowUpVersion(): AgentVersionSpec {
           list_open_opportunities: 1,
           list_opportunity_followup_context: 1,
           create_crm_task: FOLLOWUP_MAX_TASKS_PER_RUN,
+          prepare_outbox_draft: FOLLOWUP_MAX_TASKS_PER_RUN,
+          list_stuck_outbox_drafts: 1,
         },
       },
       suppression_note_id: SUPPRESSION_NOTE_ID,
@@ -77,7 +84,7 @@ export function desiredFollowUpVersion(): AgentVersionSpec {
 export function desiredFollowUpTask(): TaskSpec {
   return {
     description:
-      'Cada mañana (08:30) revisa los primeros emails enviados (Email status = Sent) y las oportunidades abiertas antes de la reunión. Secuencia: si pasan FOLLOWUP_AFTER_BUSINESS_DAYS días laborables (por defecto 5) sin respuesta, sin rebote y con el destinatario fuera de la lista de supresión, crea «Seguimiento 1 — <empresa> 🔔»; el siguiente, «Seguimiento 2», solo cuando el comercial haya enviado el anterior (Twenty lo importa del buzón) y pasen otros tantos días, hasta FOLLOWUP_MAX_TOUCHES seguimientos (por defecto 2). Conversaciones: si el último email del hilo con el contacto de una oportunidad es nuestro y lleva esos días sin respuesta, crea «Retomar conversación con <empresa> 🔔». Cada tarea lleva un borrador para responder en el mismo hilo. Máximo 20 tareas por ejecución. Con el input {"dry_run": true, "as_of": "AAAA-MM-DD"} no escribe nada y devuelve lo que haría. No envía ningún email ni toca la hipótesis: el seguimiento lo revisa y lo envía el comercial.',
+      'Cada mañana (08:30) revisa los primeros emails enviados (Email status = Sent) y las oportunidades abiertas antes de la reunión. Secuencia: si pasan FOLLOWUP_AFTER_BUSINESS_DAYS días laborables (por defecto 5) sin respuesta, sin rebote y con el destinatario fuera de la lista de supresión, crea «Seguimiento 1 — <empresa> 🔔»; el siguiente, «Seguimiento 2», solo cuando el comercial haya enviado el anterior (Twenty lo importa del buzón) y pasen otros tantos días, hasta FOLLOWUP_MAX_TOUCHES seguimientos (por defecto 2). Conversaciones: si el último email del hilo con el contacto de una oportunidad es nuestro y lleva esos días sin respuesta, crea «Retomar conversación con <empresa> 🔔». Cada tarea lleva un borrador para responder en el mismo hilo y, si la Bandeja de salida está disponible, ese borrador queda en ella (estado Borrador) para que el comercial lo apruebe y lo envíe con un clic; nunca para un destinatario de la lista de supresión. Los envíos de la Bandeja que llevan más de 30 minutos «Enviando» generan «Revisar envío fallido — … ⚠️». Máximo 20 tareas por ejecución. Con el input {"dry_run": true, "as_of": "AAAA-MM-DD"} no escribe nada y devuelve lo que haría. No envía ningún email ni toca la hipótesis: el seguimiento lo revisa, lo aprueba y lo envía el comercial.',
     defaultInput: {},
     schedule: { type: 'CRON', expression: FOLLOWUP_CRON },
     timezone: FOLLOWUP_TIMEZONE,

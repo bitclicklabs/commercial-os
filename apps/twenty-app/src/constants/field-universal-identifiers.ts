@@ -53,6 +53,8 @@ export const COMMERCIAL_HYPOTHESIS_FIELD_IDS = {
   emailSubject: '63fecdc5-dab9-4a80-91a1-76b34cef3d32',
   emailBody: '6719aadd-92cc-4133-85e5-d1f776d80854',
   emailStatus: '2872782f-4712-498e-a80f-2df15cb5b51f',
+  // Tanda 26: lado inverso de outboundEmail.commercialHypothesis.
+  outboundEmails: '839a58d1-316f-4bfc-b40e-6f27a7c20c3d',
 } as const;
 
 export const AGENT_RUN_SUMMARY_FIELD_IDS = {
@@ -92,13 +94,36 @@ export const AGENT_OS_DAILY_METRIC_FIELD_IDS = {
   syncedAt: 'c81f11fd-44b6-4981-8d19-eca446c25b1c',
 } as const;
 
+// Tanda 26: bandeja de salida (objeto outboundEmail).
+export const OUTBOUND_EMAIL_FIELD_IDS = {
+  name: '630b0808-12f0-451a-8821-0f1a034c2c74',
+  kind: '69ff6458-af2c-431c-ba44-d131f14b72d8',
+  status: 'f5f4a506-e831-4689-8181-18358228276d',
+  emailTo: '9179d9b6-1687-465f-ae11-d9770f0d68ff',
+  emailSubject: 'b433a4e5-1b3c-457f-b450-be7a903224ac',
+  emailBody: 'bde1b137-895b-4788-b45c-9a1234ed0169',
+  inReplyTo: '2181c657-6427-4853-95d0-5fa0cf9ffab0',
+  sentAt: 'fbf08cc2-4930-4203-9907-645739c610b6',
+  tenantId: 'cea817e4-51cd-4eae-b238-491111567612',
+  company: '04762aa8-3c4a-4951-ae0c-e04827b4eb2b',
+  person: '2c61912a-5f42-4b04-9ff7-2bf85f4e1c54',
+  opportunity: 'c9fe6012-b592-48c6-934b-cb12e284a1d7',
+  commercialHypothesis: '387f4b74-845a-43cf-a74c-cfd16815877f',
+} as const;
+
 export const COMPANY_REVERSE_FIELD_IDS = {
   commercialSignals: '6296fa4d-55b3-414f-9ee8-fd126d63cc5a',
   researches: '2e116fbf-34ba-4e85-aee9-a903aa8aaa43',
   commercialHypotheses: 'a746dfa5-0dd5-435e-be26-f3eb1a9d9615',
   agentRunSummaries: 'dbca3cad-9b80-4af8-88b3-870b37480f1d',
+  outboundEmails: '5c51159c-77b0-4132-b75b-a489f857ec40',
 } as const;
 
 export const PERSON_REVERSE_FIELD_IDS = {
   decisionMakerHypotheses: '8404a15e-156a-4179-98b3-01e5152874ed',
+  outboundEmails: '61ac6c1d-be2f-4df5-9a1a-9eb018550e5d',
+} as const;
+
+export const OPPORTUNITY_REVERSE_FIELD_IDS = {
+  outboundEmails: 'f9132059-9821-405b-8fb6-fbe5da0443e5',
 } as const;

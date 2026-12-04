@@ -81,6 +81,10 @@ import { meetingParagraph, MEETING_SLOTS_IN_DRAFT } from '../inbound/meeting-par
 import { parseSuppressionList, SUPPRESSION_NOTE_TITLE, suppressionNoteId, type SuppressionList } from '../inbound/suppression-list.js';
 import { redactNoteStep, toolError } from '../inbound/suppression-writer.js';
 import { crmTaskDueAt, legacyEmojiFirstTitle } from '../integrations/twenty/tasks.js';
+import { failedSendTaskBody, failedSendTaskTitle } from '../crm/outbox.js';
+import { twentyRecordUrl } from '../crm/reply-task.js';
+import type { OutboundEmailKind } from '../integrations/twenty/objects.js';
+import type { ListStuckOutboundEmailsOutput, PrepareOutboundEmailOutput } from '../tools/twenty/outbox-tools.js';
 import { isOwnAddress, normAddress } from '../integrations/twenty/messages.js';
 import { useKnowledge } from '../knowledge/resolver.js';
 import { meetingConfigFromEnv } from '../meetings/config.js';
@@ -100,7 +104,16 @@ export const FOLLOWUP_IMPLEMENTATION = 'lead_followup';
 export const FOLLOWUP_BASE_TOOLS = ['list_sent_hypotheses', 'get_note', 'create_crm_task'] as const;
 /** Tanda 23: the mailbox trace and the open opportunities (all READ). */
 export const FOLLOWUP_SEQUENCE_TOOLS = ['list_crm_messages', 'list_open_opportunities', 'list_opportunity_followup_context'] as const;
-export const FOLLOWUP_TOOLS = [...FOLLOWUP_BASE_TOOLS, ...FOLLOWUP_SEQUENCE_TOOLS] as const;
+/**
+ * Tanda 26: the «Bandeja de salida». `prepare_outbox_draft` (LOW_WRITE) puts every drafted
+ * follow-up into an `outboundEmail` (DRAFT) linked to its Task; `list_stuck_outbox_drafts` (READ)
+ * finds the records left in SENDING (the send workflow failed) for the «Revisar envío fallido» Task.
+ */
+export const FOLLOWUP_OUTBOX_TOOLS = ['prepare_outbox_draft', 'list_stuck_outbox_drafts'] as const;
+export const FOLLOWUP_TOOLS = [...FOLLOWUP_BASE_TOOLS, ...FOLLOWUP_SEQUENCE_TOOLS, ...FOLLOWUP_OUTBOX_TOOLS] as const;
+/** Audit action of the «Revisar envío fallido» Task (one per outboundEmail). */
+export const FAILED_SEND_AUDIT_ACTION = 'email.outbound_failed_task';
+export const OUTBOUND_EMAIL_SUBJECT = 'outbound_email';
 
 export interface FollowUpAgentDeps {
   db?: Db;
@@ -153,8 +166,23 @@ export function readFollowUpDraftConfig(configuration: Record<string, unknown>):
 
 type Outcome = 'SUCCESS' | 'SKIPPED' | 'FAILED';
 
+/** Tanda 26: the draft of a task, for the Bandeja de salida. */
+interface OutboxDraft {
+  kind: OutboundEmailKind;
+  name: string;
+  to: string;
+  subject: string;
+  body: string;
+  inReplyTo: string | null;
+  relations: { companyId?: string; opportunityId?: string; personId?: string; hypothesisId?: string };
+}
+
 interface Examined {
-  kind: 'sequence' | 'conversation';
+  kind: 'sequence' | 'conversation' | 'failed_send';
+  /** Tanda 26: the outboundEmail of a «Revisar envío fallido» Task. */
+  outbound_email_id?: string;
+  /** Tanda 26: what the Bandeja de salida did with the draft of the task. */
+  outbox?: { outcome: string; outbound_email_id?: string | null; error?: string };
   hypothesis_id?: string;
   opportunity_id?: string;
   company: string | null;
@@ -228,10 +256,21 @@ export class FollowUpAgent implements AgentImplementation {
       drafts_failed: 0,
       /** Threads whose subject / text Twenty masks (`FIELD_RESTRICTED_…`): silences still detected. */
       threads_text_restricted: 0,
+      // Tanda 26: Bandeja de salida.
+      outbox_created: 0,
+      outbox_reused: 0,
+      outbox_unavailable: 0,
+      outbox_suppressed: 0,
+      outbox_suppression_unavailable: 0,
+      outbox_no_recipient: 0,
+      outbox_errors: 0,
+      failed_send_tasks: 0,
     };
     const skippedBy: Partial<Record<FollowUpSkipReason | ConversationSkipReason, number>> = {};
     const examined: Examined[] = [];
     let mail: { status: MailStatus; code?: string; message?: string; truncated?: boolean } = { status: 'not_needed' };
+    /** Tanda 26: `not_allowed` (version without the tool), `checked` or `unavailable` (App not synced). */
+    let outboxStatus: { prepare: 'allowed' | 'not_allowed'; stuck_check: 'not_allowed' | 'not_run' | 'checked' | 'unavailable' | 'error'; error?: Record<string, unknown> } = { prepare: 'not_allowed', stuck_check: 'not_allowed' };
 
     const finish = (outcome: Outcome, body: Record<string, unknown>): AgentResult => {
       const modelCost = round6(llm.modelCost);
@@ -247,6 +286,7 @@ export class FollowUpAgent implements AgentImplementation {
         dry_run: dryRun,
         ...(asOf ? { as_of: asOf } : {}),
         max_tasks_per_run: FOLLOWUP_MAX_TASKS_PER_RUN,
+        outbox: outboxStatus,
         mailbox_trace: mail.status === 'ok' || mail.status === 'not_needed' ? { status: mail.status, ...(mail.truncated ? { truncated: true } : {}) } : { ...mail, degraded: true },
         ...body,
         counters: { ...counters, skipped_by: skippedBy },
@@ -275,6 +315,10 @@ export class FollowUpAgent implements AgentImplementation {
     const db = this.deps.db;
     const audit = this.deps.audit ?? (db ? async (row: AuditInsert) => void (await recordAudit(db, row)) : null);
     const allowed = new Set(tools.specs().map((t) => t.name));
+    const outboxOn = allowed.has('prepare_outbox_draft');
+    /** Base of the record links (TWENTY_PUBLIC_URL wins inside twentyRecordUrl). */
+    const twentyBase = () => (env.TWENTY_BASE_URL && env.TWENTY_BASE_URL.length > 0 ? env.TWENTY_BASE_URL : 'http://localhost:3020');
+    outboxStatus = { prepare: outboxOn ? 'allowed' : 'not_allowed', stuck_check: allowed.has('list_stuck_outbox_drafts') ? 'not_run' : 'not_allowed' };
     const imapUser = normAddress(env.IONOS_IMAP_USER ?? '');
     const ownDomains = [...new Set([...meetingConfigFromEnv(env).internalDomains, ...(imapUser ? [imapUser.split('@')[1]!] : [])])];
 
@@ -454,15 +498,42 @@ export class FollowUpAgent implements AgentImplementation {
       return { outcome: { status: 'created', draft: final, to: d.person.email, mode: d.mode }, info: { status: 'created', model } };
     };
 
+    /** Tanda 26: `prepare_outbox_draft` for the draft of a task. Never throws, never stops the run. */
+    const prepareOutbox = async (taskId: string, o: OutboxDraft): Promise<NonNullable<Examined['outbox']>> => {
+      const r = await tools.call('prepare_outbox_draft', {
+        taskId,
+        kind: o.kind,
+        name: o.name,
+        emailTo: o.to,
+        emailSubject: o.subject,
+        emailBody: o.body,
+        inReplyTo: o.inReplyTo,
+        ...o.relations,
+        suppressionNoteId: noteId,
+        suppressionNoteTitle: noteTitle,
+      });
+      steps.push(r.step);
+      if (r.result.status !== 'ok') {
+        counters.outbox_errors += 1;
+        const err = toolError('prepare_outbox_draft', r.result as { status: string } & Record<string, unknown>);
+        return { outcome: 'error', error: String(err.code ?? 'TOOL_ERROR') };
+      }
+      const out = r.result.output as PrepareOutboundEmailOutput;
+      const key = `outbox_${out.outcome}` as const;
+      counters[key] += 1;
+      return { outcome: out.outcome, outbound_email_id: out.outboundEmailId, ...(out.error ? { error: out.error.code } : {}) };
+    };
+
     /** create_crm_task (or, in a dry run, only the plan). Returns false when the run must stop. */
     const createTask = async (
       e: Examined,
-      task: { title: string; legacyTitles: string[]; body: string; dueAt: string; targets: Record<string, string>; scope: 'ever' | 'day'; anchor: 'hypothesisId' | 'opportunityId' },
+      task: { title: string; legacyTitles: string[]; body: string; dueAt: string; targets: Record<string, string>; scope: 'ever' | 'day'; anchor: 'hypothesisId' | 'opportunityId' | 'outboundEmailId' },
       auditRow: Omit<AuditInsert, 'payload'> & { payload: Record<string, unknown> },
+      outbox: OutboxDraft | null = null,
     ): Promise<Record<string, unknown> | null> => {
       if (dryRun) {
         counters.would_create += 1;
-        examined.push({ ...e, result: 'would_create', would_create: { title: task.title, due_at: crmTaskDueAt(task.dueAt, timezone), body: task.body, targets: task.targets } });
+        examined.push({ ...e, result: 'would_create', would_create: { title: task.title, due_at: crmTaskDueAt(task.dueAt, timezone), body: task.body, targets: task.targets }, ...(outbox && outboxOn ? { outbox: { outcome: 'would_prepare' } } : {}) });
         return null;
       }
       const created = await tools.call('create_crm_task', {
@@ -480,12 +551,16 @@ export class FollowUpAgent implements AgentImplementation {
       if (out.created) counters.tasks_created += 1;
       else counters.tasks_reused += 1;
       if (e.kind === 'conversation' && out.created) counters.conversation_tasks += 1;
-      examined.push({ ...e, result: out.created ? 'created' : 'reused', task_id: out.taskId });
+      if (e.kind === 'failed_send' && out.created) counters.failed_send_tasks += 1;
+      // Tanda 26: the same draft into the Bandeja de salida, BEFORE the audit mark (a run that dies
+      // here is retried: the task is reused and the outbox is idempotent). Never fails the run.
+      const box = outbox && outboxOn ? await prepareOutbox(out.taskId, outbox) : undefined;
+      examined.push({ ...e, result: out.created ? 'created' : 'reused', task_id: out.taskId, ...(box ? { outbox: box } : {}) });
       // The «already done» mark (survives a task deleted in Twenty). A failure never fails the run:
       // the same-title search of create_crm_task still prevents a duplicate.
       if (audit) {
         try {
-          await audit({ ...auditRow, payload: { ...auditRow.payload, task_id: out.taskId, task_created: out.created, due_at: out.dueAt, execution_id: ctx.executionId } });
+          await audit({ ...auditRow, payload: { ...auditRow.payload, task_id: out.taskId, task_created: out.created, due_at: out.dueAt, execution_id: ctx.executionId, ...(box ? { outbox: box.outcome, outbound_email_id: box.outbound_email_id ?? null } : {}) } });
         } catch {
           counters.audit_errors += 1;
         }
@@ -617,6 +692,18 @@ export class FollowUpAgent implements AgentImplementation {
           ...auditBase(FOLLOWUP_AUDIT_SUBJECT, h.id),
           payload: { touch, kind: 'sequence', company_id: h.companyId, first_sent_at: first.sentAt.toISOString(), business_days: info.business_days ?? null, followups_sent: history.map((x) => x.message_id), draft: d.info.status },
         },
+        d.outcome?.status === 'created'
+          ? {
+              kind: 'FOLLOW_UP',
+              name: followUpTaskTitle(name, touch).replace(/\s+\S+$/u, ''),
+              to,
+              subject: d.outcome.draft.subject,
+              body: d.outcome.draft.body,
+              // The last email of the thread with the recipient (the first send or the last follow-up).
+              inReplyTo: [...mailbox].reverse().find((m) => m.headerMessageId)?.headerMessageId ?? null,
+              relations: { ...(h.companyId ? { companyId: h.companyId } : {}), hypothesisId: h.id },
+            }
+          : null,
       );
       if (failure) break;
     }
@@ -722,8 +809,60 @@ export class FollowUpAgent implements AgentImplementation {
           ...auditBase(CONVERSATION_AUDIT_SUBJECT, o.id),
           payload: { kind: 'conversation', last_outbound_message_id: plan.lastOutbound.id, last_outbound_at: plan.lastOutbound.receivedAt, consecutive_outbound: plan.consecutiveOutbound, company_id: o.companyId, business_days: plan.businessDays, draft: d.info.status },
         },
+        d.outcome?.status === 'created'
+          ? {
+              kind: 'RECONNECT',
+              name: title.replace(/\s+\S+$/u, ''),
+              to,
+              subject: d.outcome.draft.subject,
+              body: d.outcome.draft.body,
+              inReplyTo: plan.lastOutbound.headerMessageId ?? null,
+              relations: { ...(o.companyId ? { companyId: o.companyId } : {}), opportunityId: o.id },
+            }
+          : null,
       );
       if (failure) break;
+    }
+
+    // 7. Tanda 26: outbound emails left in SENDING (the send workflow failed half way) ->
+    //    «Revisar envío fallido — X ⚠️», one per record (scope 'ever', anchored on the record).
+    if (!failure && allowed.has('list_stuck_outbox_drafts')) {
+      const got = await tools.call('list_stuck_outbox_drafts', { now: now.toISOString() });
+      steps.push(got.step);
+      if (got.result.status !== 'ok') {
+        outboxStatus = { ...outboxStatus, stuck_check: 'error', error: toolError('list_stuck_outbox_drafts', got.result as { status: string } & Record<string, unknown>) };
+      } else {
+        const out = got.result.output as ListStuckOutboundEmailsOutput;
+        outboxStatus = { ...outboxStatus, stuck_check: out.status === 'ok' ? 'checked' : 'unavailable', ...(out.error ? { error: out.error } : {}) };
+        for (const r of out.records) {
+          const base: Examined = { kind: 'failed_send', outbound_email_id: r.id, company: null, result: 'skipped', due_day: today };
+          if (tasksSoFar() >= FOLLOWUP_MAX_TASKS_PER_RUN) {
+            skip(base, 'cap_reached');
+            continue;
+          }
+          const url = twentyRecordUrl(twentyBase(), 'outboundEmail', r.id, env);
+          failure = await createTask(
+            base,
+            {
+              title: failedSendTaskTitle(r.name),
+              legacyTitles: [],
+              body: failedSendTaskBody(r, url, localMinute(new Date(r.updatedAt), timezone), timezone),
+              dueAt: today,
+              targets: {
+                outboundEmailId: r.id,
+                ...(r.companyId ? { companyId: r.companyId } : {}),
+                ...(r.opportunityId ? { opportunityId: r.opportunityId } : {}),
+                ...(r.personId ? { personId: r.personId } : {}),
+                ...(r.hypothesisId ? { hypothesisId: r.hypothesisId } : {}),
+              },
+              scope: 'ever',
+              anchor: 'outboundEmailId',
+            },
+            { ...auditBase(OUTBOUND_EMAIL_SUBJECT, r.id), action: FAILED_SEND_AUDIT_ACTION, payload: { kind: 'failed_send', outbound_email_kind: r.kind, sending_since: r.updatedAt, company_id: r.companyId } },
+          );
+          if (failure) break;
+        }
+      }
     }
 
     // Fails closed and loud: a Twenty error stops the run (the next run, or the retry, goes on
@@ -731,7 +870,7 @@ export class FollowUpAgent implements AgentImplementation {
     if (!failure && skippedBy.suppression_list_unavailable) {
       failure = { code: 'SUPPRESSION_LIST_UNAVAILABLE', message: `no se pudo leer la nota ${noteId} (lista de supresión): no se crea ninguna tarea de seguimiento` };
     }
-    const notExamined = hypotheses.length + (conversationTools ? opportunities.length : 0) - examined.length;
+    const notExamined = hypotheses.length + (conversationTools ? opportunities.length : 0) - examined.filter((e) => e.kind !== 'failed_send').length;
     const body = {
       truncated,
       ...(notExamined > 0 ? { not_examined: notExamined } : {}),

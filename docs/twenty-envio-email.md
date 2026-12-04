@@ -20,6 +20,7 @@ La regla no cambia: **el sistema nunca envía**. Envías tú, con un gesto expl�
 1. [Paso 2. Conectar tu buzón](#paso-2-conectar-tu-buzón)
 1. [Paso 3. Activar el flujo de un clic](#paso-3-activar-el-flujo-de-un-clic)
 1. [Uso diario](#uso-diario)
+1. [Enviar seguimientos y respuestas desde la Bandeja de salida](#enviar-seguimientos-y-respuestas-desde-la-bandeja-de-salida)
 1. [Warm-up y límites de IONOS](#warm-up-y-límites-de-ionos)
 1. [Límites conocidos](#límites-conocidos)
 1. [Desactivar o volver atrás](#desactivar-o-volver-atrás)
@@ -244,6 +245,87 @@ Cuando el flujo esté activo, en cada hipótesis validada:
 1. Comprueba que *Email status* pasa a **Sent** (recarga la ficha si no cambia).
 
 Si se queda en **Sending**, el envío falló o está en curso: abre la ejecución en **Workflows → Runs**. **No vuelvas a pulsar.** Si el paso *Enviar email* falló, corrige la causa y vuelve a poner *Reviewed* para reintentar. Si el paso se completó, el correo salió: pon *Sent* a mano.
+
+## Enviar seguimientos y respuestas desde la Bandeja de salida
+
+> **Novedad (tanda 26, 2026-12-04).** Hasta ahora solo el **primer correo** se enviaba desde Twenty (los campos de la hipótesis y el workflow de arriba). Los seguimientos, «Retomar conversación», las respuestas y «Cerrar reunión» dejaban el borrador en una Task y tú lo copiabas al webmail. Desde la tanda 26 también salen desde Twenty, **como respuesta en el mismo hilo**. Los nombres exactos de campos, opciones y vistas están pendientes de reconciliar con la implementación `[POR CONFIRMAR]`.
+
+> **Importante:** la regla no cambia (nivel 1 de autonomía). **Nada sale sin tu aprobación y sin tu clic**: el sistema solo crea el borrador; tú lo apruebas y lanzas el workflow.
+
+### Qué es
+
+La **Bandeja de salida** es un objeto nuevo de Twenty, **Correo saliente** (`outboundEmail`), con una vista kanban llamada **Correos · Bandeja de salida**. Cada registro es un correo preparado por el sistema que espera tu decisión. Guarda:
+
+| Dato | Qué es |
+|---|---|
+| **Nombre** | Identifica el correo, por ejemplo «Seguimiento 1 — Adpan Europa S.L.». |
+| **Tipo** | `Seguimiento`, `Retomar conversación`, `Respuesta` o `Cerrar reunión`. |
+| **Estado** | Dónde está en el ciclo (siguiente apartado). |
+| **Destinatario**, **Asunto**, **Cuerpo** | Lo que se enviará. Los puedes editar. |
+| **Message-ID al que responde** | La cabecera del mensaje al que contestas. Es lo que mantiene el correo en el mismo hilo. |
+| **Fecha de envío** | La rellena el sistema al enviar. |
+| **Relaciones** | Empresa, persona, oportunidad e hipótesis a las que pertenece. |
+
+Los agentes crean el registro en **Borrador** **además de la Task** de siempre; la Task enlaza al registro. La Task sigue siendo tu aviso; el registro es el correo.
+
+### El ciclo de estados
+
+```
+ Borrador ──(tú)──► Aprobado ──(tú: workflow)──► Enviando ──(workflow)──► Enviado
+    │
+    └──(tú)──► Descartado
+```
+
+| Estado | Quién lo pone | Significa |
+|---|---|---|
+| **Borrador** | El sistema | Redactado, pendiente de tu revisión. |
+| **Aprobado** | **Tú** | «Lo he leído y es correcto». Es tu confirmación. |
+| **Enviando** | El workflow | El envío está en curso. No lo toques. |
+| **Enviado** | El workflow | El correo salió. Se rellena la fecha de envío. |
+| **Descartado** | **Tú** | No lo vas a enviar. |
+
+### Aprobar y enviar, paso a paso
+
+**Quién:** tú (comercial). Requiere que el workflow esté activo ([activación](runbook-local.md#activar-la-bandeja-de-salida-tanda-26)).
+
+1. Abre **Commercial OS → Correos** y selecciona la vista **Correos · Bandeja de salida**, o abre el registro desde el enlace de la Task.
+1. Lee el correo del cliente al que respondes y después el **Asunto** y el **Cuerpo**. Edítalos en el propio registro.
+1. Comprueba:
+   - **Destinatario** correcto.
+   - Que no prometes precios, plazos ni stock sin confirmar.
+   - Que mantienes la firma de PubliEXPE y, en correos fríos, la línea de baja.
+   - Que ni la dirección ni el dominio están en la nota `Lista de supresión — NO contactar`. **El workflow no lo comprueba.**
+   - Que no superas el ritmo del día del [plan de warm-up](email-warmup.md).
+1. Cambia el **Estado** a **Aprobado**.
+1. Abre el menú de comandos del registro (Cmd/Ctrl+K) y pulsa el workflow **Commercial OS · Enviar correo de la bandeja** `[POR CONFIRMAR: nombre del comando en el menú]`. Twenty lo lanza sin otra confirmación: tu confirmación es el *Aprobado*.
+1. Recarga el registro y comprueba que el **Estado** es **Enviado**.
+
+Si no quieres enviarlo, pon **Descartado**. No se borra: queda como histórico.
+
+### Qué pasa al enviar
+
+1. El workflow relee el registro y sigue solo si el estado es **Aprobado** y destinatario, asunto y cuerpo no están vacíos. Si no, se detiene sin enviar.
+1. Pone **Enviando** (así un segundo clic se detiene en el filtro).
+1. Twenty envía desde tu cuenta conectada **como respuesta en el mismo hilo**: el paso de envío (`SEND_EMAIL`) usa el **Message-ID** del registro como `inReplyTo`. El cliente lo ve dentro de la conversación.
+1. Pone **Enviado** y rellena la **Fecha de envío**.
+1. El sistema, al ver el paso a **Enviado** (por el webhook `outboundEmail.updated`), **cierra la Task** asociada y **lo deja auditado**. No cierra nada antes de que el correo salga.
+
+> **Nota:** como el correo sale desde tu cuenta conectada, el sistema sigue viendo tu saliente al contar los toques de la secuencia de seguimientos.
+
+### Envío fallido
+
+Si un registro lleva **más de 30 minutos en Enviando**, el sistema entiende que el envío se atascó y crea una Task **«Revisar envío fallido — {empresa} ⚠️»**. Haz esto:
+
+1. **No vuelvas a lanzar el workflow todavía.** El correo puede haber salido.
+1. Abre **Workflows → Runs** y localiza la ejecución del registro.
+1. Si el paso de envío falló, corrige la causa (cuenta desconectada, SMTP caído) y vuelve a poner **Aprobado** para reintentar.
+1. Si el paso de envío se completó, el correo salió: pon **Enviado** a mano y cierra la Task.
+
+Más casos («el workflow no envía», «sale fuera del hilo», «la Task no se cierra») en [Problemas frecuentes](runbook-local.md#problemas-frecuentes).
+
+### Antes de sincronizar la App
+
+Mientras la App no esté sincronizada con el objeto nuevo, **todo sigue como hasta ahora**: el borrador va en el cuerpo de la Task y lo copias a tu correo. No se pierde ningún aviso.
 
 ## Warm-up y límites de IONOS
 

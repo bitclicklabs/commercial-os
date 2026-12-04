@@ -141,14 +141,41 @@ No está en el LLD. Un registro por tenant y día local (Europe/Madrid) con las 
 | `acceptanceRate` | NUMBER (float, 1 decimal) | Aceptación acumulada hasta el final del día, en % |
 | `syncedAt` | DATE_TIME | Última escritura del runtime |
 
+### OutboundEmail (`outboundEmail` / `outboundEmails`) — bandeja de salida (tanda 26)
+
+No está en el LLD. Un registro por correo que el sistema prepara y que **solo sale cuando una persona lo aprueba y lanza el envío**: seguimientos, «retomar conversación», respuestas y «cerrar reunión». Lo escribe el runtime con `status = DRAFT`; el comercial lo revisa, lo pasa a **Aprobado** (`READY`) y ejecuta, desde el registro, el workflow manual «Commercial OS · Enviar correo de la bandeja» (`pnpm twenty:send-outbox-workflow` en el runtime). El workflow pone `SENDING`, envía desde el buzón conectado de quien hace clic y pone `SENT` con `sentAt`. El primer correo de una hipótesis sigue usando los campos `email*` de Hypothesis.
+
+Etiquetas en la UI: «Correo saliente» / «Bandeja de salida».
+
+| Campo Twenty | Tipo | Notas |
+|---|---|---|
+| `name` | TEXT (etiqueta "Título") | Etiqueta del registro, p. ej. «Seguimiento 1 — Adpan Europa S.L.» |
+| `kind` | SELECT (etiqueta "Tipo") | FOLLOW_UP (Seguimiento), RECONNECT (Retomar conversación), REPLY (Respuesta), MEETING (Cerrar reunión) |
+| `status` | SELECT (etiqueta "Estado") | DRAFT (Borrador, por defecto), READY (Aprobado), SENDING (Enviando), SENT (Enviado), DISCARDED (Descartado) |
+| `emailTo` | TEXT | Destinatario(s), separados por comas. Mismo tipo que `commercialHypothesis.emailTo` |
+| `emailSubject` | TEXT | Asunto |
+| `emailBody` | TEXT, 12 filas visibles | Cuerpo en texto plano, con firma y línea de baja |
+| `inReplyTo` | TEXT | Message-ID RFC 2822 del correo al que responde, con `<>` (p. ej. `<abc@mail.example>`). Vacío: correo nuevo. Con valor, el envío lleva las cabeceras `In-Reply-To` y `References` y queda en el mismo hilo |
+| `sentAt` | DATE_TIME | Lo pone el workflow al marcar `SENT` |
+| `tenantId` | TEXT | |
+| `company` | RELATION → Company (N:1) | Inverso: `Company.outboundEmails` |
+| `person` | RELATION → Person (N:1) | Inverso: `Person.outboundEmails` |
+| `opportunity` | RELATION → Opportunity (N:1) | Inverso: `Opportunity.outboundEmails` |
+| `commercialHypothesis` | RELATION → Hypothesis (N:1) | Inverso: `Hypothesis.outboundEmails` |
+
+Las cuatro relaciones usan `onDelete: SET_NULL`. El runtime recibe los cambios por el webhook (`outboundEmail.updated`, en las operaciones por defecto de `pnpm register:webhook`).
+
+**Permisos del rol `Agent runtime`.** El runtime necesita **lectura y escritura de registros** de `outboundEmail` (crea los borradores, los lee y procesa los `SENT` del webhook), sin borrado definitivo, sin ajustes (*settings*) y sin tools. El rol actual tiene `canReadAllObjectRecords` y `canUpdateAllObjectRecords` globales, así que el objeto nuevo queda cubierto sin tocar el rol. Si algún día el rol pasa a permisos por objeto, concede en `outboundEmail` lectura y escritura (no borrado). Nunca concedas *Send Email* ni *Workflows*: el envío lo hace el workflow lanzado por una persona.
+
 ## Navegación y vistas (LLD §23)
 
-- Carpeta **Commercial OS** en la barra lateral con **Signals**, **Research**, **Hypotheses** y **Agent runs**. Cada entrada abre la vista "All" que Twenty genera para el objeto.
+- Carpeta **Commercial OS** en la barra lateral con **Signals**, **Research**, **Hypotheses**, **Agent runs** y **Bandeja de salida** (tanda 26). Cada entrada abre la vista "All" que Twenty genera para el objeto.
 - Vistas adicionales, disponibles en el selector de vistas de cada objeto:
   - Hypotheses → **By status**: kanban agrupado por `status`, para la validación humana (HITL) del MVP-0.
   - Signals → **Recent signals**: tabla ordenada por `detectedAt` descendente.
   - Signals → **Señales · Cola** (tanda 19): kanban agrupado por `status` (New, Reviewing, Qualified, Discarded, Expired), para calificar o descartar señales.
   - Hypotheses → **Hipótesis · Envíos** (tanda 21): kanban agrupado por `emailStatus` con una columna sin valor (hipótesis sin borrador) y una por opción (Draft, Reviewed, Sending, Sent); columnas empresa, `emailTo`, asunto, estados y fechas de creación y última modificación. Los seguimientos de los enviados sin respuesta son tareas «🔔 Seguimiento — <empresa>» del runtime (Tasks → **By Status**).
+  - Bandeja de salida → **Correos · Bandeja de salida** (tanda 26): kanban de `outboundEmail` agrupado por `status` (Borrador, Aprobado, Enviando, Enviado, Descartado); columnas título, tipo, `emailTo`, empresa, oportunidad, `sentAt` y estado. La entrada **Bandeja de salida** de la carpeta Commercial OS abre el objeto; elige la vista en el selector.
 - No se duplican las vistas que Twenty trae de serie: Opportunities → **By Stage** (pipeline) y Tasks → **By Status** (bandeja de tareas; las alertas accionables del runtime son tareas desde la tanda 19).
 - **Métricas** (en la carpeta Commercial OS): página nativa `STANDALONE_PAGE` «Agent OS · Métricas» (`src/page-layouts/`). Ocho KPI (runs y coste de hoy y de 7 días, tasa de aceptación, envíos de hoy, objetivo de warm-up de hoy, envíos de 7 días), cuatro gráficos de barras por día (envíos, objetivo de warm-up, coste y runs de los últimos 14 días) y la tabla **Últimos runs** (`agentRunSummary`, más recientes primero, sin los `[TEST]`). La tabla usa la vista `Latest agent runs (metrics widget)`, de tipo `TABLE_WIDGET`: no aparece en el selector de vistas.
 - **Agent OS (detalle técnico)**: enlace a `http://127.0.0.1:4020/dashboard` (tabla por agente y versión, latencias y trazas JSON). Solo funciona desde el equipo donde corre el runtime.

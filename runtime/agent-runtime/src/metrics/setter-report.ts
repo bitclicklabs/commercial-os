@@ -70,6 +70,8 @@ export function renderSetterReport(i: SetterReportInput): { title: string; markd
     ['Respuestas humanas', c.respuestas.humanas, p.respuestas.humanas, 0, ''],
     ['Interesados', c.interesados, p.interesados, 0, ''],
     ['Tasa de respuesta (cohorte)', pct(c), pct(p), 1, ' %'],
+    ['Primeros contactos a persona con nombre', c.destinatarios_primer_contacto?.pct_persona ?? null, p.destinatarios_primer_contacto?.pct_persona ?? null, 1, ' %'],
+    ['Primeros contactos a buzón genérico', c.destinatarios_primer_contacto?.pct_generico ?? null, p.destinatarios_primer_contacto?.pct_generico ?? null, 1, ' %'],
     ['Reuniones detectadas', c.reuniones_detectadas, p.reuniones_detectadas, 0, ''],
     ['Tu respuesta: mediana (h laborables)', vel(c), vel(p), 1, ' h'],
     ['Coste LLM', c.coste_llm_eur, p.coste_llm_eur, 2, ' €'],
@@ -87,6 +89,12 @@ export function renderSetterReport(i: SetterReportInput): { title: string; markd
       ? `**Oportunidades abiertas hoy:** ${opp.total}${Object.keys(opp.por_etapa).length ? ` (${Object.entries(opp.por_etapa).map(([s, n]) => `${mdPlain(s, 40)} ${n}`).join(', ')})` : ''}.`
       : `**Oportunidades abiertas hoy:** ${ND}.`,
   );
+  const mix = c.destinatarios_primer_contacto;
+  if (mix && c.primeros_contactos.total > 0) {
+    out.push(
+      `**Primeros contactos a persona con nombre vs buzón genérico:** ${fmtNum(mix.pct_persona ?? 0, 1)} % a personas (${mix.persona}) frente a ${fmtNum(mix.pct_generico ?? 0, 1)} % a buzones genéricos (${mix.buzon_generico}); buzones de función ${mix.buzon_funcion}, otros ${mix.otros}.`,
+    );
+  }
   out.push(`**Respuestas de la semana:** ${c.respuestas.humanas} humanas (interesado ${c.respuestas.por_clase.INTERESADO}, pregunta ${c.respuestas.por_clase.PREGUNTA}, no interesado ${c.respuestas.por_clase.NO_INTERESADO}, baja ${c.respuestas.por_clase.BAJA}); rebotes ${c.respuestas.por_clase.REBOTE}; automáticas ${c.respuestas.aparte.AUTO_REPLY}; otras ${c.respuestas.aparte.OTRO}.`);
   out.push('');
 

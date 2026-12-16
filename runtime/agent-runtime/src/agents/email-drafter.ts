@@ -252,6 +252,9 @@ export class EmailDrafterAgent implements AgentImplementation {
       if (contactStep.status === 'error') notes.push(`no se pudo buscar el contacto (${contactStep.error.code}); el borrador sigue sin destinatario`);
     }
     const recipient = contact?.email ?? contactStep?.email ?? h.emailTo ?? '';
+    // Tanda 27: a PERSON found by the contact step (web or provider) is greeted by name, like a decision maker.
+    const foundPerson = !contact && contactStep?.status === 'done' ? contactStep.person : null;
+    const greetee = contact ? { firstName: contact.firstName, lastName: contact.lastName, jobTitle: contact.jobTitle } : foundPerson ? { firstName: foundPerson.firstName, lastName: foundPerson.lastName, jobTitle: foundPerson.jobTitle } : null;
     const foundContact =
       !contact?.email && contactStep?.status === 'done' && contactStep.email && contactStep.found
         ? { email: contactStep.email, sourceUrl: contactStep.sourceUrl, written: contactStep.emailTo === 'written' }
@@ -270,7 +273,7 @@ export class EmailDrafterAgent implements AgentImplementation {
             today,
             sender: { name: cfg.sender.name, company: cfg.sender.company, descriptor: cfg.companyDescriptor },
             company: { name: company.name, domain: company.domain },
-            contact: contact ? { firstName: contact.firstName, lastName: contact.lastName, jobTitle: contact.jobTitle } : null,
+            contact: greetee,
             signal: data.signal
               ? { name: data.signal.name, type: data.signal.signalType, date: data.signal.eventDate, description: data.signal.description }
               : null,
@@ -297,7 +300,7 @@ export class EmailDrafterAgent implements AgentImplementation {
     const draft: FinalDraft = finalizeDraft(call.value, {
       sender: cfg.sender,
       companyName: company.name,
-      contact: contact ? { firstName: contact.firstName, lastName: contact.lastName } : null,
+      contact: greetee ? { firstName: greetee.firstName, lastName: greetee.lastName } : null,
       wordRange: cfg.wordRange,
       companyDescriptor: cfg.companyDescriptor,
     });

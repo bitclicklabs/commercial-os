@@ -9,8 +9,14 @@
  * without useful text. Every request goes through the same egress guard as `fetch_url`
  * (public IPs only, pinned connection, host allow/deny lists).
  *
- * Phase 2 (only when asked: VALIDATED hypothesis still without an address): the enrichment
- * provider (`enrich/`), same filters, and an address below confidence 0.7 is only listed.
+ * Phase 2 (only when asked: VALIDATED hypothesis): the enrichment provider (`enrich/`), asked for
+ * PEOPLE of marketing / communication / management / sales / purchasing, when the web gives no
+ * address at all OR only a generic mailbox (`info@`...) or worse (tanda 27: 76 % of the first
+ * emails went to generic mailboxes nobody in charge of the fair reads). A function mailbox
+ * (`marketing@`, `eventos@`, `comercial@`...) or a person with a title on the web is enough: no
+ * lookup. Same filters; a provider address needs confidence >= 0.7 AND a job title or department
+ * to be chosen (below, it is only listed). When a person wins over the web's generic mailbox, the
+ * generic one stays in the result as `alternative` (and in the Research).
  *
  * Filters: never `noreply@`/`dpo@`/`rgpd@`/`privacy@`/`baja@`...; never an address in the
  * suppression list ("Lista de supresión — NO contactar"; when the list cannot be read
@@ -26,10 +32,10 @@ import { suppressionMatch } from '../email-ops/recipients.js';
 import { registrableDomain } from '../agents/exhibitor-profile.js';
 import { fetchPublicUrl, type FetchUrlDeps } from '../tools/web/fetch-url.js';
 import { renderPublicUrl, type RenderUrlDeps } from '../tools/web/render-url.js';
-import { classifyCandidate, fold, neverReason, type ContactTier, type RoleKind, TIER_LABELS } from './classify.js';
+import { classifyCandidate, fold, neverReason, roleKindOf, type ContactTier, type RoleKind, TIER_LABELS } from './classify.js';
 import { extractFromPage, type ExtractVia } from './extract.js';
 import { cachedMx, systemMxResolver, type MxResolver, type MxStatus } from './mx.js';
-import { ENRICH_MIN_CONFIDENCE, type EnrichCandidate, type EnrichOutcome } from './enrich/types.js';
+import { ENRICH_MIN_CONFIDENCE, type EnrichBudgetState, type EnrichCandidate, type EnrichContext, type EnrichOutcome } from './enrich/types.js';
 import type { EnrichService } from './enrich/index.js';
 
 export const CONTACT_MAX_FETCHES = 6;
@@ -151,7 +157,20 @@ export interface FinderResult {
   noChoiceReason: string | null;
   suppressionChecked: boolean;
   mx: Record<string, MxStatus>;
-  enrich: { status: 'not_asked' | 'not_needed' | 'unavailable' | EnrichOutcome['status']; provider: string | null; lookupsToday: number | null; cap: number | null; costEur: number; message: string | null };
+  enrich: {
+    status: 'not_asked' | 'not_needed' | 'unavailable' | EnrichOutcome['status'];
+    provider: string | null;
+    lookupsToday: number | null;
+    cap: number | null;
+    costEur: number;
+    message: string | null;
+    /** Why phase 2 was asked: `no_contact` or `generic_only` (null when it was not). */
+    trigger?: 'no_contact' | 'generic_only' | null;
+    /** Budget state at the decision (tanda 27). */
+    budget?: EnrichBudgetState | null;
+  };
+  /** The web's generic mailbox kept as the alternative when a person was chosen instead (tanda 27). */
+  alternative?: { email: string; label: string; sourceUrl: string | null } | null;
   budgetExhausted: boolean;
 }
 
@@ -162,6 +181,8 @@ export interface FinderInput {
   allowEnrich: boolean;
   /** null = the list could not be read: nothing is chosen (fail closed). */
   suppression: SuppressionList | null;
+  /** Who asks (tenant, run, hypothesis): the budget marker of a lookup. */
+  enrichContext?: EnrichContext;
 }
 
 /** The brand label of a registrable domain: `vicentegandia` for `vicentegandia.es` / `.com`. */
@@ -239,8 +260,15 @@ function compare(a: ContactCandidate, b: ContactCandidate): number {
 
 function eligible(c: ContactCandidate): boolean {
   if (c.tier > 4 || !c.onDomain || c.mx !== 'ok') return false;
-  if (c.origin !== 'web' && (c.confidence ?? 0) < ENRICH_MIN_CONFIDENCE) return false;
+  // Provider data: confidence >= 0.7 and a job title or department (tanda 27).
+  if (c.origin !== 'web' && ((c.confidence ?? 0) < ENRICH_MIN_CONFIDENCE || !c.jobTitle?.trim())) return false;
   return true;
+}
+
+/** Phase 1 left no address, or only a generic mailbox (or worse): ask for people. */
+export function enrichTrigger(chosen: Pick<ContactCandidate, 'tier'> | null | undefined): 'no_contact' | 'generic_only' | null {
+  if (!chosen) return 'no_contact';
+  return chosen.tier >= 3 ? 'generic_only' : null;
 }
 
 function chooseReason(c: ContactCandidate, domain: string): string {
@@ -457,20 +485,31 @@ export class ContactFinder {
     };
     let { chosen, tie } = pick(candidates);
 
-    // ---- Phase 2: enrichment, only for the gaps ----
-    if (!chosen && input.suppression) {
+    // ---- Phase 2: enrichment, for the gaps and for generic-only webs (people, not mailboxes) ----
+    const webChosen = chosen;
+    const trigger = enrichTrigger(chosen);
+    if (trigger && input.suppression) {
       if (!input.allowEnrich) enrich = { ...enrich, status: 'not_asked' };
       else if (!this.deps.enrich) enrich = { ...enrich, status: 'unavailable', message: 'sin proveedor de enriquecimiento' };
       else {
         // Own short budget: phase 1 may have used all of its time.
-        const outcome = await this.deps.enrich.lookup(domain, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
+        const outcome = await this.deps.enrich.lookup(domain, AbortSignal.any([signal, AbortSignal.timeout(20_000)]), input.enrichContext ?? { tenantId: 'publiexpe' });
         enrich = {
           status: outcome.status,
           provider: outcome.provider,
           lookupsToday: outcome.lookupsToday,
           cap: outcome.cap,
           costEur: outcome.status === 'ok' ? outcome.costEur : 0,
-          message: outcome.status === 'error' ? `${outcome.code}: ${outcome.message}` : outcome.status === 'cap_reached' ? 'tope diario de consultas alcanzado' : null,
+          message:
+            outcome.status === 'error'
+              ? `${outcome.code}: ${outcome.message}`
+              : outcome.status === 'cap_reached'
+                ? 'tope diario de consultas alcanzado'
+                : outcome.status === 'budget_exhausted'
+                  ? `enrich_budget_exhausted: ${outcome.message}`
+                  : null,
+          trigger,
+          budget: outcome.budget,
         };
         if (outcome.status === 'ok') {
           const extra: ContactCandidate[] = [];
@@ -493,6 +532,8 @@ export class ContactFinder {
     } else if (chosen) {
       enrich = { ...enrich, status: input.allowEnrich ? 'not_needed' : 'not_asked' };
     }
+    const alternative =
+      webChosen && chosen && chosen.email !== webChosen.email ? { email: webChosen.email, label: webChosen.label, sourceUrl: webChosen.sources[0]?.url ?? null } : null;
 
     let noChoiceReason = base.noChoiceReason;
     if (!chosen && !noChoiceReason) {
@@ -514,9 +555,31 @@ export class ContactFinder {
       noChoiceReason: chosen ? null : noChoiceReason,
       mx: Object.fromEntries(mx.results),
       enrich,
+      alternative,
       budgetExhausted: base.budgetExhausted || (budget.aborted && !signal.aborted),
     };
   }
+}
+
+/**
+ * Provider departments in Spanish words the role patterns of classify.ts understand
+ * (`executive` -> «dirección general» = gerencia).
+ */
+const DEPARTMENT_ES: Record<string, string> = {
+  marketing: 'marketing',
+  communication: 'comunicación',
+  executive: 'dirección general',
+  management: 'gerencia',
+  sales: 'ventas',
+  procurement: 'compras',
+};
+
+/** Job title of a provider candidate: the position, completed with the department when the position alone says nothing relevant. */
+export function enrichedJobTitle(position: string | null, department: string | null): string | null {
+  const dept = department ? `departamento: ${DEPARTMENT_ES[department.toLowerCase()] ?? department}` : null;
+  if (!position) return dept;
+  if (roleKindOf(position) || !dept) return position;
+  return `${position} (${dept})`;
 }
 
 function enrichedCandidate(e: EnrichCandidate, provider: string, domain: string, sources: CandidateSource[], order: number): ContactCandidate {
@@ -524,7 +587,7 @@ function enrichedCandidate(e: EnrichCandidate, provider: string, domain: string,
   return {
     email: e.email.toLowerCase(),
     name,
-    jobTitle: e.position ?? (e.department ? `departamento: ${e.department}` : null),
+    jobTitle: enrichedJobTitle(e.position, e.department),
     tier: 4,
     subrank: 0,
     label: '',

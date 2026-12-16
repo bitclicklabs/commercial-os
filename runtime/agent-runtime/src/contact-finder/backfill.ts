@@ -104,7 +104,7 @@ export async function listValidatedHypotheses(twenty: TwentyClient, tenantId: st
   return out.slice(0, max);
 }
 
-async function contactResearchOf(twenty: TwentyClient, h: TwentyCommercialHypothesis, tenantId: string, signal?: AbortSignal): Promise<TwentyResearch | null> {
+export async function contactResearchOf(twenty: TwentyClient, h: TwentyCommercialHypothesis, tenantId: string, signal?: AbortSignal): Promise<TwentyResearch | null> {
   const { records } = await twenty.list<TwentyResearch>(TWENTY_OBJECTS.research, {
     filter: `and(${eq_('companyId', h.companyId!)},${eq_('researchType', CONTACT_RESEARCH_TYPE)},${eq_('tenantId', tenantId)},query[ilike]:${filterValue(`%${h.id}%`)})`,
     limit: 1,

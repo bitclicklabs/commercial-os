@@ -1,6 +1,17 @@
 /**
  * Hunter.io Domain Search client (`GET https://api.hunter.io/v2/domain-search?domain=&api_key=`).
  *
+ * Tanda 27 (people, not mailboxes): every search asks for PEOPLE of the departments that decide
+ * the merchandising of a fair: `type=personal` and
+ * `department=marketing,communication,executive,management,sales,procurement` (Hunter API v2:
+ * `type` = `personal` | `generic`; `department` admits several comma-delimited values among
+ * executive, it, finance, management, sales, legal, support, hr, marketing, communication,
+ * education, design, health, operations, product, research, consulting, administrative,
+ * procurement). Hunter counts a search only when it returns at least one result.
+ *
+ * Quota: `GET /v2/account?api_key=` (free, uses no credit) answers `data.reset_date` and
+ * `data.requests.searches.{used, available}`; the EnrichService reads it before searching.
+ *
  * Answer (v2): `{ data: { domain, organization, pattern, emails: [{ value, type, confidence
  * (0-100), first_name, last_name, position, department, sources: [{ uri, ... }] }] }, meta }`;
  * errors: `{ errors: [{ id, code, details }] }` with HTTP 401 (bad key), 429 (rate limit or
@@ -12,7 +23,7 @@
  * the query string as Hunter documents it: the URL is never logged or returned.
  */
 import { z } from 'zod';
-import { EnrichError, type EnrichCandidate, type EnrichProvider } from './types.js';
+import { EnrichError, type EnrichCandidate, type EnrichProvider, type ProviderAccount } from './types.js';
 
 export const HUNTER_BASE_URL = 'https://api.hunter.io';
 
@@ -26,6 +37,21 @@ const HunterEmail = z
     position: z.string().nullish(),
     department: z.string().nullish(),
     sources: z.array(z.object({ uri: z.string().nullish() }).loose()).nullish(),
+  })
+  .loose();
+
+/** Departments asked for (Hunter values), in the order of the PM priority. */
+export const HUNTER_DEPARTMENTS = ['marketing', 'communication', 'executive', 'management', 'sales', 'procurement'] as const;
+
+const Count = z.number().nullish();
+const HunterAccount = z
+  .object({
+    data: z
+      .object({
+        reset_date: z.string().nullish(),
+        requests: z.object({ searches: z.object({ used: Count, available: Count, remaining: Count }).loose() }).loose(),
+      })
+      .loose(),
   })
   .loose();
 
@@ -62,15 +88,14 @@ export class HunterProvider implements EnrichProvider {
     return run;
   }
 
-  private async request(domain: string, signal: AbortSignal): Promise<EnrichCandidate[]> {
+  private async get(path: string, params: Record<string, string>, signal: AbortSignal): Promise<unknown> {
     const now = this.opts.now ?? Date.now;
     const sleep = this.opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     const wait = this.lastAt + (this.opts.minIntervalMs ?? 250) - now();
     if (wait > 0) await sleep(wait);
     this.lastAt = now();
-    const url = new URL('/v2/domain-search', this.opts.baseUrl ?? HUNTER_BASE_URL);
-    url.searchParams.set('domain', domain);
-    url.searchParams.set('limit', String(this.opts.limit ?? 10));
+    const url = new URL(path, this.opts.baseUrl ?? HUNTER_BASE_URL);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     url.searchParams.set('api_key', this.opts.apiKey);
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(this.opts.timeoutMs ?? 10_000)]);
     let res: Response;
@@ -93,6 +118,32 @@ export class HunterProvider implements EnrichProvider {
       if (res.status === 429) throw new EnrichError('ENRICH_RATE_LIMITED', `hunter: límite de peticiones o de cuota (429)${detail ? `: ${detail}` : ''}`, true);
       throw new EnrichError('ENRICH_HTTP_ERROR', `hunter: HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status >= 500);
     }
+    return body;
+  }
+
+  /** Quota of the account (`GET /v2/account`): free, never consumes a search. */
+  account(signal: AbortSignal): Promise<ProviderAccount> {
+    const run = this.queue.then(async () => {
+      const body = await this.get('/v2/account', {}, signal);
+      const parsed = HunterAccount.safeParse(body);
+      if (!parsed.success) throw new EnrichError('ENRICH_BAD_RESPONSE', 'hunter: la respuesta de /account no tiene la forma esperada');
+      const s = parsed.data.data.requests.searches;
+      const used = Math.max(0, s.used ?? 0);
+      const available = Math.max(0, s.available ?? 0);
+      const remaining = typeof s.remaining === 'number' ? Math.max(0, s.remaining) : Math.max(0, available - used);
+      const reset = parsed.data.data.reset_date?.trim() ?? '';
+      return { resetDate: /^\d{4}-\d{2}-\d{2}/.test(reset) ? reset.slice(0, 10) : null, searches: { used, available, remaining } };
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async request(domain: string, signal: AbortSignal): Promise<EnrichCandidate[]> {
+    const body = await this.get(
+      '/v2/domain-search',
+      { domain, type: 'personal', department: HUNTER_DEPARTMENTS.join(','), limit: String(this.opts.limit ?? 10) },
+      signal,
+    );
     const parsed = HunterAnswer.safeParse(body);
     if (!parsed.success) throw new EnrichError('ENRICH_BAD_RESPONSE', 'hunter: la respuesta no tiene la forma esperada');
     return parsed.data.data.emails.map((e) => ({

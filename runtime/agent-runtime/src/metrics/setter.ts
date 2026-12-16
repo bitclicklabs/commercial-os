@@ -29,6 +29,10 @@
  *   «Retomar conversación con…», new and old spelling) past their due date (now).
  * - `coste_llm_eur`: `agent_executions` created in the period (same EUR rule as /metrics/summary).
  * - `por_origen`: email_sends -> hypothesis -> commercialSignal (the fair); else «sin atribuir».
+ * - `destinatarios_primer_contacto` (tanda 27, «people, not mailboxes»): the first contacts by the
+ *   kind of address: a PERSON's mailbox (`maria.lopez@`, `jgarcia@`: what the ContactFinder chose
+ *   with a name), a GENERIC mailbox (`info@`, `contacto@`...), a FUNCTION mailbox (`marketing@`,
+ *   `comercial@`...) or other (`rrhh@`...); classification of src/crm/people.ts, by the address only.
  *
  * Anything that cannot be read (Twenty down, mailbox not synced or hidden) is null and listed in
  * `no_disponible` with the reason: never a false zero.
@@ -37,6 +41,7 @@ import { sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import type { InboundTriageClass } from '../db/schema.js';
 import { localDay, localMinute } from '../crm/followup.js';
+import { personMailbox } from '../crm/people.js';
 import { addBusinessDays } from '../crm/reply-task.js';
 import { normAddress, type MailMessage, type WindowMessage } from '../integrations/twenty/messages.js';
 import { MEETING_SYNC_AUDIT_ACTION } from '../meetings/meeting-sync.js';
@@ -356,10 +361,42 @@ export interface SetterMetrics {
   tareas_vencidas: { total: number; por_tipo: Record<SystemTaskKind, number>; tareas: OverdueTask[] } | null;
   coste_llm_eur: number;
   por_origen: OriginRow[] | null;
+  /** First contacts to a person with a name vs a generic mailbox (tanda 27). Percentages 0-100, null without contacts. */
+  destinatarios_primer_contacto: RecipientMix;
   /** Metric -> why it could not be computed. Empty when everything was read. */
   no_disponible: Record<string, string>;
   /** Sources read only in part (too many records): the numbers are a floor. */
   truncado: string[];
+}
+
+export interface RecipientMix {
+  persona: number;
+  buzon_generico: number;
+  buzon_funcion: number;
+  otros: number;
+  pct_persona: number | null;
+  pct_generico: number | null;
+}
+
+export type RecipientKind = 'persona' | 'buzon_generico' | 'buzon_funcion' | 'otros';
+
+/** Kind of a first-contact address (by the address only). */
+export function recipientKind(address: string): RecipientKind {
+  const k = personMailbox(address);
+  if (k === 'person') return 'persona';
+  if (k === 'generic') return 'buzon_generico';
+  if (k === 'function') return 'buzon_funcion';
+  return 'otros';
+}
+
+export function recipientMix(addresses: readonly string[]): RecipientMix {
+  const mix: RecipientMix = { persona: 0, buzon_generico: 0, buzon_funcion: 0, otros: 0, pct_persona: null, pct_generico: null };
+  for (const a of addresses) mix[recipientKind(a)] += 1;
+  if (addresses.length > 0) {
+    mix.pct_persona = round((mix.persona / addresses.length) * 100, 1);
+    mix.pct_generico = round((mix.buzon_generico / addresses.length) * 100, 1);
+  }
+  return mix;
 }
 
 export function computeSetterMetrics(src: SetterSources): SetterMetrics {
@@ -545,6 +582,7 @@ export function computeSetterMetrics(src: SetterSources): SetterMetrics {
     tareas_vencidas: tareas,
     coste_llm_eur: round(src.db.costEur, 4),
     por_origen: porOrigen,
+    destinatarios_primer_contacto: recipientMix(firsts.map((f) => f.address)),
     no_disponible: noDisp,
     truncado: truncated,
   };

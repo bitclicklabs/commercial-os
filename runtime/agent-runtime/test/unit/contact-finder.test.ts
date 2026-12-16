@@ -413,10 +413,10 @@ describe('Hunter.io client against a local HTTP stub (real answer shape)', () =>
     const hunter = new HunterProvider({ apiKey: 'test-key', baseUrl: base, minIntervalMs: 0 });
     const out = await hunter.lookup('bodegas-ejemplo.es', signal());
     // People only, from the departments that decide the merchandising (Hunter v2: type, comma-delimited department).
-    expect(seen.at(-1)).toBe('/v2/domain-search?domain=bodegas-ejemplo.es&type=personal&department=marketing%2Ccommunication%2Cexecutive%2Cmanagement%2Csales%2Cprocurement&limit=10&api_key=test-key');
+    expect(seen.at(-1)).toBe('/v2/domain-search?domain=bodegas-ejemplo.es&type=personal&seniority=senior%2Cexecutive&department=marketing%2Ccommunication%2Cexecutive%2Cmanagement%2Csales%2Cprocurement&limit=10&api_key=test-key');
     expect(out).toEqual([
-      { email: 'carmen.lara@bodegas-ejemplo.es', firstName: 'Carmen', lastName: 'Lara', position: 'Marketing Director', department: 'marketing', confidence: 0.94, sources: ['https://bodegas-ejemplo.es/equipo'] },
-      { email: 'info@bodegas-ejemplo.es', firstName: null, lastName: null, position: null, department: null, confidence: 0.81, sources: [] },
+      { email: 'carmen.lara@bodegas-ejemplo.es', firstName: 'Carmen', lastName: 'Lara', position: 'Marketing Director', department: 'marketing', seniority: 'executive', confidence: 0.94, sources: ['https://bodegas-ejemplo.es/equipo'] },
+      { email: 'info@bodegas-ejemplo.es', firstName: null, lastName: null, position: null, department: null, seniority: null, confidence: 0.81, sources: [] },
     ]);
   });
 

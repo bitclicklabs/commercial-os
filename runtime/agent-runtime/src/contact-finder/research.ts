@@ -118,6 +118,7 @@ export function buildContactResearchSummary(result: FinderResult, state: Researc
       c.onDomain && domainRelation(c.email, result.domain, { allowSibling: true }) === 'sibling' ? `dominio hermano de ${result.domain}` : null,
       c.onDomain && c.mx !== 'ok' && c.mx !== 'not_checked' ? `MX ${c.mx === 'none' ? 'inexistente' : 'no verificable'}` : null,
       c.origin !== 'web' && (c.confidence ?? 0) < 0.7 ? 'confianza < 0,70: no se escribe en Email to' : null,
+      c.origin !== 'web' && c.decision && !c.decision.ok ? `sin nivel de decisión (${c.decision.reason}): no se escribe en Email to` : null,
     ].filter(Boolean);
     lines.push(`${i + 1}. ${c.email} — prioridad ${c.tier}, ${c.tier === 1 ? `${TIER_LABELS[1]} (${c.roleKind})` : c.label}${who ? ` — ${who}` : ''} — ${sourcesText(c)}${flags.length > 0 ? ` [${flags.join('; ')}]` : ''}`);
   });
@@ -195,6 +196,7 @@ export function buildContactStructuredResult(result: FinderResult, state: Resear
       label: c.label,
       origin: c.origin,
       confidence: c.confidence,
+      ...(c.origin !== 'web' ? { seniority: c.seniority ?? null, decision: c.decision ?? null } : {}),
       on_domain: c.onDomain,
       mx: c.mx,
       sources: c.sources.slice(0, 5),

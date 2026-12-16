@@ -33,7 +33,7 @@ import { EnrichError, type BudgetExhaustedScope, type EnrichBudgetState, type En
 
 export * from './types.js';
 export * from './budget.js';
-export { HunterProvider, HUNTER_BASE_URL, HUNTER_DEPARTMENTS } from './hunter.js';
+export { HunterProvider, HUNTER_BASE_URL, HUNTER_DEPARTMENTS, HUNTER_SENIORITY } from './hunter.js';
 export { StubEnrichProvider, STUB_ENRICH_FIXTURES, STUB_DEFAULT_QUOTA } from './stub.js';
 
 export const DEFAULT_ENRICH_MAX_LOOKUPS_PER_DAY = 25;

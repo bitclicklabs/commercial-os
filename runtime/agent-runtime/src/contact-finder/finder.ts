@@ -32,7 +32,7 @@ import { suppressionMatch } from '../email-ops/recipients.js';
 import { registrableDomain } from '../agents/exhibitor-profile.js';
 import { fetchPublicUrl, type FetchUrlDeps } from '../tools/web/fetch-url.js';
 import { renderPublicUrl, type RenderUrlDeps } from '../tools/web/render-url.js';
-import { classifyCandidate, fold, neverReason, roleKindOf, type ContactTier, type RoleKind, TIER_LABELS } from './classify.js';
+import { classifyCandidate, decisionVerdict, fold, neverReason, roleKindOf, type ContactTier, type RoleKind, TIER_LABELS } from './classify.js';
 import { extractFromPage, type ExtractVia } from './extract.js';
 import { cachedMx, systemMxResolver, type MxResolver, type MxStatus } from './mx.js';
 import { ENRICH_MIN_CONFIDENCE, type EnrichBudgetState, type EnrichCandidate, type EnrichContext, type EnrichOutcome } from './enrich/types.js';
@@ -113,6 +113,9 @@ export interface ContactCandidate {
   origin: string;
   /** Provider confidence 0-1 (enrichment only). */
   confidence: number | null;
+  /** Enrichment only: provider seniority and the decision-level check (tanda 27). */
+  seniority?: string | null;
+  decision?: { ok: boolean; reason: string } | null;
   sources: CandidateSource[];
   /** Text around the address on the page (untrusted, max 300 chars). */
   context: string | null;
@@ -262,6 +265,8 @@ function eligible(c: ContactCandidate): boolean {
   if (c.tier > 4 || !c.onDomain || c.mx !== 'ok') return false;
   // Provider data: confidence >= 0.7 and a job title or department (tanda 27).
   if (c.origin !== 'web' && ((c.confidence ?? 0) < ENRICH_MIN_CONFIDENCE || !c.jobTitle?.trim())) return false;
+  // ...and a decision level (tanda 27): never an assistant or an administrator.
+  if (c.origin !== 'web' && c.decision?.ok !== true) return false;
   return true;
 }
 
@@ -459,6 +464,7 @@ export class ContactFinder {
       for (const c of cands) {
         const cls = classifyCandidate(c.email, { onDomain: c.onDomain, jobTitle: c.jobTitle, hasName: c.name !== null });
         Object.assign(c, { tier: cls.tier, subrank: cls.subrank, label: cls.label, roleKind: cls.roleKind });
+        if (c.origin !== 'web') c.decision = decisionVerdict({ position: positionOf(c.jobTitle), roleKind: cls.roleKind, seniority: c.seniority ?? null });
         const suppressed = input.suppression ? suppressionMatch(c.email, input.suppression) : null;
         if (suppressed) {
           discarded.set(c.email, { email: c.email, reason: `en la lista de supresión (${suppressed.entry})`, origin: c.origin, sources: c.sources });
@@ -582,6 +588,12 @@ export function enrichedJobTitle(position: string | null, department: string | n
   return `${position} (${dept})`;
 }
 
+/** The position part of an enriched job title (without the «(departamento: …)» suffix); null for a department only. */
+export function positionOf(jobTitle: string | null): string | null {
+  if (!jobTitle || /^departamento: /.test(jobTitle)) return null;
+  return jobTitle.replace(/\s*\(departamento: [^)]*\)$/, '').trim() || null;
+}
+
 function enrichedCandidate(e: EnrichCandidate, provider: string, domain: string, sources: CandidateSource[], order: number): ContactCandidate {
   const name = [e.firstName, e.lastName].filter(Boolean).join(' ') || null;
   return {
@@ -596,6 +608,8 @@ function enrichedCandidate(e: EnrichCandidate, provider: string, domain: string,
     mx: 'not_checked',
     origin: provider,
     confidence: e.confidence,
+    seniority: e.seniority ?? null,
+    decision: null,
     sources,
     context: null,
     order,

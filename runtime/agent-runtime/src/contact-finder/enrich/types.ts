@@ -11,6 +11,8 @@ export interface EnrichCandidate {
   lastName: string | null;
   position: string | null;
   department: string | null;
+  /** Hunter `seniority`: junior | senior | executive (tanda 27). */
+  seniority?: string | null;
   /** 0-1 (Hunter answers 0-100). */
   confidence: number;
   /** Public pages where the provider saw the address (http(s) only). */

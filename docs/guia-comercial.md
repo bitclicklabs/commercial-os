@@ -341,7 +341,7 @@ La empresa no publica un email en su web. Tienes dos opciones:
 
 ### Qué cambia con la tanda 27: más personas, menos buzones
 
-> **Estado: en curso (2026-12-16).** `[POR CONFIRMAR]` contra la implementación.
+> **Estado: hecha (2026-12-16).** Solo se elige a una persona con **nivel de decisión** (marketing, dirección, comercial o compras con cargo de responsable, director, jefe, gerente…); los administrativos, asistentes y becarios se descartan y, si no queda nadie válido, se mantiene el buzón genérico.
 
 El 76 % de los primeros correos iba a un buzón genérico (`info@`, `comercial@`), que casi nadie que decide lee: en dos meses, 72 empresas contactadas y 2 interesados. Por eso el sistema ahora **busca una persona** también cuando la web solo da un genérico. Para ti:
 

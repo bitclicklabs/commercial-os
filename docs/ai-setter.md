@@ -340,9 +340,9 @@ En dos meses, el sistema contactó con **72 empresas** y consiguió **2 interesa
 Es la primera palanca y la única que está en construcción. Detalle técnico en [Búsqueda de contactos](contactos.md#tanda-27-personas-en-vez-de-buzones):
 
 - **Hunter también cuando la web solo da un genérico**, pidiendo personas de marketing, comunicación, dirección y ventas. Persona elegida con confianza de 0,7 o más y con cargo; prioridad marketing/comunicación/eventos > dirección > comercial > compras; nunca suprimidos. El genérico queda como alternativa en el Research. Si la web ya publica un buzón de función relevante, no se gasta crédito.
-- **Presupuesto persistente**: tope mensual `ENRICH_MAX_LOOKUPS_PER_MONTH` (45) además del diario, contado en la auditoría.
+- **Presupuesto persistente**: saldo real de Hunter con reserva de 5, tope por ciclo de Hunter `ENRICH_MAX_LOOKUPS_PER_CYCLE` (45) y diario, contados en la auditoría. Solo se acepta a personas con nivel de decisión.
 - **`pnpm contacts:upgrade-generic`**: mejora los borradores pendientes que iban a un genérico puesto por el sistema (ensayo por defecto, `--apply`, `--limit`).
-- **Métrica en el resumen semanal**: porcentaje de primeros contactos a **persona con nombre** frente a **buzón genérico**. Punto de partida: 24 % a personas, 76 % a genéricos. `[POR CONFIRMAR]` ubicación exacta en la nota.
+- **Métrica en el resumen semanal**: porcentaje de primeros contactos a **persona con nombre** frente a **buzón genérico**. Punto de partida: 24 % a personas, 76 % a genéricos. ubicación exacta en la nota.
 
 ### Siguientes palancas valoradas (no implementadas)
 

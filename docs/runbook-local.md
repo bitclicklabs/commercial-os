@@ -109,7 +109,8 @@ Todos los comandos `docker compose` de este runbook se ejecutan desde `deploymen
 | `ENRICH_PROVIDER` | vacía (apagado) | Proveedor de la **fase 2** de la [búsqueda de contactos](contactos.md#fase-2-enriquecimiento-externo): `stub` (datos ficticios, sin red) o `hunter`. Vacía: la fase 2 no hace nada. La fase 1 (web de la propia empresa) no depende de esta variable. Tanda 17 |
 | `ENRICH_API_KEY` | vacía | Clave del proveedor. Obligatoria con `ENRICH_PROVIDER=hunter`. Es un secreto: solo en `deployments/.env`. Tanda 17 |
 | `ENRICH_MAX_LOOKUPS_PER_DAY` | `25` | Tope diario de consultas al proveedor. Al agotarse, las hipótesis sin email esperan al día siguiente. Ajústalo a tu plan: con el tier Free de Hunter (50/mes), un valor de `10` o menos. Se cambia en `deployments/.env` y se aplica con `docker compose up -d pxos-runtime`. El contador diario vive en memoria: un reinicio del contenedor lo pone a cero ese día; por eso, desde la tanda 27, el tope que de verdad protege el plan es el mensual (fila siguiente). Tanda 17 |
-| `ENRICH_MAX_LOOKUPS_PER_MONTH` | `45` | Tope mensual de consultas al proveedor (tanda 27). Se cuenta en la auditoría, así que **sobrevive a reinicios**. Pensado para el plan Free de Hunter (50 búsquedas al mes, reinicio el 16 de cada mes): 45 deja margen de 5. Al agotarse, no hay más consultas hasta el mes siguiente y las hipótesis quedan con lo que dio la web. Se cambia en `deployments/.env` y se aplica con `docker compose up -d pxos-runtime`. `[POR CONFIRMAR]` si el mes cuenta desde el día 16 o es natural, y si el compose ya pasa la variable (si no, añádela como `${ENRICH_MAX_LOOKUPS_PER_MONTH:-}`). Tanda 27 |
+| `ENRICH_MAX_LOOKUPS_PER_CYCLE` | `45` | Tope propio de consultas por **ciclo de Hunter** (desde el día en que Hunter renueva, hoy el 16 de cada mes; no el mes natural). Se cuenta en la auditoría (`contact.enrich_lookup`), así que **sobrevive a reinicios**. Tanda 27 |
+| `ENRICH_RESERVE_SEARCHES` | `5` | Búsquedas de Hunter que el sistema nunca gasta, para tus búsquedas manuales. Antes de cada consulta lee el saldo real con `GET /v2/account` (no gasta créditos); si quedan esas o menos, no consulta. Tanda 27 |
 | `ENRICH_COST_PER_LOOKUP_EUR` | `0.10` | Coste contable que se apunta por consulta real al proveedor (el stub cuesta 0). Con un tier gratuito, ponlo a `0`. Tanda 17 |
 | `LEADTIME_MIN_DAYS` | `45` por defecto | Días mínimos entre hoy (`Europe/Madrid`) y la feria para prospectarla. Con menos, la feria es `too_close`: no entra en el reparto diario, el trigger deja una nota ⏳, el scout no crea su señal y sus hipótesis `PROPOSED` caducan. Tanda 18 ([ventana de lead time](prospeccion-por-senales.md#ventana-de-lead-time)) |
 | `LEADTIME_MAX_DAYS` | `210` por defecto | Días máximos. Con más, la feria es `too_far`: no se prospecta todavía, el trigger deja la nota ⏳ y la señal sigue `QUALIFIED` hasta que entra en ventana. Tanda 18 |
@@ -449,11 +450,12 @@ Para comprobar el resultado, abre **Commercial OS → Research** y filtra por «
 
 ## Ver el consumo de Hunter
 
-Desde la tanda 27, el consumo de Hunter se limita con `ENRICH_MAX_LOOKUPS_PER_MONTH` (45) además del tope diario. El contador mensual sale de la auditoría, así que puedes consultarlo aunque se haya reiniciado el contenedor.
+Desde la tanda 27, el consumo de Hunter se limita con el saldo real de la cuenta (reserva de 5), el tope por ciclo de Hunter `ENRICH_MAX_LOOKUPS_PER_CYCLE` (45) y el tope diario. Los contadores propios salen de la auditoría, así que sobreviven a reinicios del contenedor.
 
-Formas de verlo `[POR CONFIRMAR]` (nombres exactos contra la implementación):
+Formas de verlo:
 
-1. **Auditoría:** cuenta las consultas del mes en `GET /audit` (acción de enriquecimiento `contacts.enrich` o similar `[POR CONFIRMAR]`), con `x-tenant-id: publiexpe`.
+1. **Auditoría:** cada consulta lanzada deja una fila `contact.enrich_lookup` en `GET /audit` (con `x-tenant-id: publiexpe`); el sistema cuenta las del ciclo de Hunter.
+1. **Ensayo del comando de mejora:** `pnpm contacts:upgrade-generic` sin `--apply` imprime el presupuesto (saldo real de la cuenta, ciclo usado/45, hoy usado/10) sin gastar nada.
 1. **Panel de Hunter:** en tu cuenta de Hunter, **Usage**, verás las búsquedas consumidas y la fecha de reinicio (el 16 de cada mes). Es la cifra de referencia: si difiere de la del runtime, manda Hunter.
 
 > **Nota:** el tope del runtime es 45 y no 50 a propósito, para que otras búsquedas manuales que hagas en Hunter no dejen el plan sin cupo.

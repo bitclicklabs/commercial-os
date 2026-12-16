@@ -252,11 +252,11 @@ Integración de `feat/mvp0-bootstrap` en `main` (PR #1).
 - Pasos del usuario tras el merge: sincronizar la App, `pnpm register:webhook`, `pnpm twenty:send-outbox-workflow --apply`, revertir el rol y verificar `send_email=0`, y activar el workflow en Twenty.
 
 
-## 2026-12-16 — Tanda 27 (en curso): personas en vez de buzones
+## 2026-12-16 — Tanda 27 (cerrada): personas en vez de buzones
 
 - Diagnóstico con datos reales: en dos meses, 72 empresas contactadas y 2 interesados (2,8 %); el 76 % de los primeros correos fue a buzones genéricos. Decisión del usuario: dirigir el correo a personas.
 - Hunter (fase 2) se consulta también cuando la web solo da un buzón genérico, pidiendo personas de marketing, comunicación, dirección y ventas. Persona elegida con confianza de 0,7 o más y con cargo; prioridad marketing/comunicación/eventos > dirección > comercial > compras; nunca suprimidos; el genérico queda como alternativa en el Research. Sin gasto de crédito si la web ya publica un buzón de función relevante. `[POR CONFIRMAR]` contra la implementación.
-- Presupuesto persistente: nueva variable `ENRICH_MAX_LOOKUPS_PER_MONTH` (45 por defecto) además de `ENRICH_MAX_LOOKUPS_PER_DAY`, contada en la auditoría para sobrevivir a reinicios (plan Free de Hunter: 50 búsquedas al mes, reinicio el día 16).
+- Presupuesto persistente: nueva variable `ENRICH_MAX_LOOKUPS_PER_CYCLE` (45 por defecto) además de `ENRICH_MAX_LOOKUPS_PER_DAY`, contada en la auditoría para sobrevivir a reinicios (plan Free de Hunter: 50 búsquedas al mes, reinicio el día 16).
 - Nuevo comando `pnpm contacts:upgrade-generic` (ensayo por defecto, `--apply`, `--limit`): mejora los borradores aún no enviados que iban a un genérico puesto por el sistema; nunca toca lo cambiado por el comercial ni lo aprobado o enviado.
 - El resumen semanal del setter muestra el porcentaje de primeros contactos a persona con nombre frente a buzón genérico.
 - Docs: [contactos.md](contactos.md#tanda-27-personas-en-vez-de-buzones), nueva sección [Canales y estrategia](ai-setter.md#canales-y-estrategia) (correo en frío en secuencia y a personas; teléfono y reactivación de clientes como palancas valoradas y **no implementadas**; WhatsApp en frío descartado por la LSSI), [guía comercial](guia-comercial.md), [runbook](runbook-local.md#ver-el-consumo-de-hunter) y ESTADO.

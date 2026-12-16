@@ -105,7 +105,7 @@ Condiciones para que se haga una consulta, todas a la vez:
 
 - La hipótesis está `VALIDATED`.
 - Tras la fase 1, **sigue sin email** (**Email to** vacío) **o solo hay un buzón genérico** (`info@`, `contacto@`…) y ninguno de función relevante (desde la [tanda 27](#tanda-27-personas-en-vez-de-buzones); hasta la tanda 26 solo se consultaba si no había ningún email).
-- Queda cupo diario (`ENRICH_MAX_LOOKUPS_PER_DAY`, 25 por defecto) **y mensual** (`ENRICH_MAX_LOOKUPS_PER_MONTH`, 45 por defecto; tanda 27).
+- Queda cupo diario (`ENRICH_MAX_LOOKUPS_PER_DAY`, 25 por defecto) **y del ciclo de Hunter** (`ENRICH_MAX_LOOKUPS_PER_CYCLE`, 45 por defecto), y a la cuenta de Hunter le quedan más búsquedas que la reserva (`ENRICH_RESERVE_SEARCHES`, 5). Tanda 27.
 - El dominio no está en la lista de supresión.
 
 Qué hace con la respuesta del proveedor:
@@ -121,7 +121,7 @@ El proveedor `stub` (para desarrollo y pruebas) devuelve datos ficticios sin sal
 
 ## Tanda 27: personas en vez de buzones
 
-> **Estado: en curso (2026-12-16).** Decisión del usuario del 2026-12-16. Los detalles que dependen de la implementación llevan `[POR CONFIRMAR]`; si algo difiere, manda el [README del runtime](../runtime/agent-runtime/README.md).
+> **Estado: hecha (2026-12-16).** Decisión del usuario del 2026-12-16, reconciliada con la implementación; si algo difiere, manda el [README del runtime](../runtime/agent-runtime/README.md).
 
 ### Por qué
 
@@ -149,7 +149,15 @@ La persona elegida pasa por el mismo camino que cualquier otra: rellena **Email 
 
 ### Presupuesto mensual persistente
 
-El plan Free de Hunter permite 50 búsquedas al mes, con reinicio el **16 de cada mes**. El contador diario vive en memoria y se pone a cero al reiniciar el contenedor, así que no basta. La tanda 27 añade un tope mensual, `ENRICH_MAX_LOOKUPS_PER_MONTH` (45 por defecto), que **se cuenta en la auditoría** y por tanto sobrevive a reinicios. Los dos topes se aplican a la vez: se para en cuanto se agota el primero. Cómo ver el consumo: [runbook](runbook-local.md#ver-el-consumo-de-hunter).
+El plan Free de Hunter permite 50 búsquedas al mes, con reinicio el **16 de cada mes**. Desde la tanda 27 el presupuesto tiene tres frenos, y se para en cuanto salta el primero:
+
+1. **Saldo real de Hunter.** Antes de consultar lee `GET /v2/account` (no gasta créditos). Si quedan 5 búsquedas o menos (`ENRICH_RESERVE_SEARCHES`), no consulta: esas quedan para tus búsquedas manuales.
+1. **Tope propio por ciclo** (`ENRICH_MAX_LOOKUPS_PER_CYCLE`, 45), contado desde el día en que Hunter renovó, no desde el día 1.
+1. **Tope diario** (`ENRICH_MAX_LOOKUPS_PER_DAY`).
+
+Los dos topes propios se cuentan en la auditoría (`contact.enrich_lookup`, una fila por consulta, escrita antes de llamar), así que sobreviven a reinicios. Si `/account` no responde, el sistema entra en modo prudente: solo el tope diario y como máximo 2 consultas por ejecución.
+
+**Nivel de decisión.** De Hunter solo se acepta a alguien con cargo de decisión: se piden personas `senior` o `executive`, se descartan siempre los cargos de apoyo (asistente, administrativo, becario, recepción, secretaría) y en dirección, comercial y compras el cargo debe llevar «director», «responsable», «jefe», «gerente», «manager», «head», CEO o similar. Si no queda nadie válido, se mantiene el buzón genérico. Motivo: en la prueba real del 2026-12-16 el primer criterio eligió a un «Project Management Administrator». Cómo ver el consumo: [runbook](runbook-local.md#ver-el-consumo-de-hunter).
 
 ### Mejorar los borradores que ya existen: `contacts:upgrade-generic`
 
@@ -235,7 +243,8 @@ Todas con valor por defecto seguro. La tabla completa con el resto de variables 
 | `ENRICH_PROVIDER` | vacía (apagado) | `stub` o `hunter`. Sin valor, la fase 2 no hace nada. La fase 1 no depende de esta variable. |
 | `ENRICH_API_KEY` | vacía | Clave del proveedor. Es un secreto: solo en `deployments/.env`. Obligatoria con `ENRICH_PROVIDER=hunter`. |
 | `ENRICH_MAX_LOOKUPS_PER_DAY` | `25` | Tope diario de consultas al proveedor. Al agotarse, las hipótesis sin email esperan al día siguiente. |
-| `ENRICH_MAX_LOOKUPS_PER_MONTH` | `45` | Tope mensual de consultas (tanda 27). Se cuenta en la auditoría, así que **sobrevive a reinicios** del contenedor. El plan Free de Hunter da 50 búsquedas al mes (reinicio el 16 de cada mes); 45 deja margen de 5. `[POR CONFIRMAR]` si el mes se cuenta natural o desde el día 16. |
+| `ENRICH_MAX_LOOKUPS_PER_CYCLE` | `45` | Tope propio de consultas por **ciclo de Hunter** (desde el día en que Hunter renueva, hoy el 16 de cada mes; no el mes natural). Se cuenta en la auditoría (`contact.enrich_lookup`), así que **sobrevive a reinicios**. Tanda 27 |
+| `ENRICH_RESERVE_SEARCHES` | `5` | Búsquedas de Hunter que el sistema nunca gasta, para tus búsquedas manuales. Antes de cada consulta lee el saldo real con `GET /v2/account` (no gasta créditos); si quedan esas o menos, no consulta. Tanda 27 |
 
 ## Apollo y otras bases de datos
 

@@ -322,16 +322,16 @@ Notas:
 - **Pendiente al integrar:** reconciliar los `[POR CONFIRMAR]` de los docs con el código (nombres de campos, vista y comando; variables nuevas; acción de auditoría; permisos del rol sobre `outboundEmail`).
 
 
-## Tanda 27 — Personas en vez de buzones 🚧 (en curso, 2026-12-16)
+## Tanda 27 — Personas en vez de buzones ✅ (cerrada, 2026-12-16; suite 1484, desplegada; prueba real: Koster Keunen, y filtro de nivel de decisión tras descartar a un administrativo)
 
 Origen: decisión del usuario del 2026-12-16 tras el diagnóstico con datos reales: en dos meses, **72 empresas contactadas y 2 interesados (2,8 %)**; el **76 %** de los primeros correos fue a buzones genéricos (`info@`, `comercial@`…), que no lee quien decide. El plan Free de Hunter da 50 búsquedas al mes (reinicio el día 16). Detalle en [contactos.md](contactos.md#tanda-27-personas-en-vez-de-buzones) y [ai-setter.md](ai-setter.md#canales-y-estrategia).
 
 | Pieza | Rama | Agente | Estado |
 |---|---|---|---|
-| **A. Hunter también con un genérico**: se consulta cuando la web solo da un buzón genérico (no solo cuando no da nada), pidiendo personas de marketing, comunicación, dirección y ventas; persona con confianza ≥ 0,7 y cargo, prioridad marketing/comunicación/eventos > dirección > comercial > compras, nunca suprimidos; el genérico queda como alternativa en el Research; sin gasto si la web ya publica un buzón de función relevante | `personas27` `[POR CONFIRMAR: rama]` | Opus | 🚧 en curso |
-| **B. Presupuesto persistente**: tope mensual `ENRICH_MAX_LOOKUPS_PER_MONTH` (45) además del diario, contado en la auditoría para sobrevivir a reinicios | `personas27` `[POR CONFIRMAR: rama]` | Opus | 🚧 en curso |
-| **C. `pnpm contacts:upgrade-generic`** (ensayo por defecto, `--apply`, `--limit`): mejora borradores no enviados con genérico puesto por el sistema; nunca toca lo cambiado por el comercial ni lo aprobado o enviado | `personas27` `[POR CONFIRMAR: rama]` | Opus | 🚧 en curso |
-| **D. Métrica**: el resumen semanal muestra el porcentaje de primeros contactos a persona con nombre frente a buzón genérico | `personas27` `[POR CONFIRMAR: rama]` | Opus | 🚧 en curso |
+| **A. Hunter también con un genérico**: se consulta cuando la web solo da un buzón genérico (no solo cuando no da nada), pidiendo personas de marketing, comunicación, dirección y ventas; persona con confianza ≥ 0,7 y cargo, prioridad marketing/comunicación/eventos > dirección > comercial > compras, nunca suprimidos; el genérico queda como alternativa en el Research; sin gasto si la web ya publica un buzón de función relevante | `feat/personas-no-buzones` | Opus | ✅ |
+| **B. Presupuesto persistente**: saldo real de Hunter (`/v2/account`) con reserva de 5, tope propio por ciclo de Hunter `ENRICH_MAX_LOOKUPS_PER_CYCLE` (45) y diario, contado en la auditoría para sobrevivir a reinicios | `feat/personas-no-buzones` | Opus | ✅ |
+| **C. `pnpm contacts:upgrade-generic`** (ensayo por defecto, `--apply`, `--limit`): mejora borradores no enviados con genérico puesto por el sistema; nunca toca lo cambiado por el comercial ni lo aprobado o enviado | `feat/personas-no-buzones` | Opus | ✅ |
+| **D. Métrica**: el resumen semanal muestra el porcentaje de primeros contactos a persona con nombre frente a buzón genérico | `feat/personas-no-buzones` | Opus | ✅ |
 | **E. Docs**: contactos.md, ai-setter.md (sección «Canales y estrategia»), guía comercial, runbook, ESTADO y CHANGELOG | `docs/tanda27` (wt27-docs) | Sonnet | ✅ entregado (todo lo que depende de la implementación queda marcado `[POR CONFIRMAR]`) |
 | Integración, e2e y PR | por definir | PM | ⏳ pendiente |
 

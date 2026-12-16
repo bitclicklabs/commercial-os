@@ -26,6 +26,14 @@ import { RunProcessor } from '../../src/worker/processor.js';
 import { FakeTwenty } from '../helpers/fake-twenty.js';
 import { FakeWeb } from '../helpers/fake-web.js';
 
+/** Fair dates relative to today, so the lead-time window (45–210 days) never makes the test expire. */
+function daysFromToday(days: number): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+
 const DATABASE_URL = process.env.DATABASE_URL ?? 'postgres://agentos:agentos_dev@127.0.0.1:5440/agentos';
 
 async function databaseReachable(url: string): Promise<boolean> {
@@ -141,9 +149,9 @@ describe.skipIf(!dbAvailable)('signal-driven daily prospecting (PostgreSQL)', ()
     const t = `${tenant}-run`;
     await seedProspector(handle.db, { tenantId: t });
     const fake = new FakeTwenty();
-    const anuga = fairSignal(fake, t, 'Anuga Select Ibérica 2027 (1ª edición) (feria)', 'QUALIFIED', '2027-01-20', ANUGA_URL);
-    const bww = fairSignal(fake, t, 'Barcelona Wine Week 2027 (feria)', 'QUALIFIED', '2027-02-10', BWW_URL);
-    const past = fairSignal(fake, t, 'Alimentaria Lisboa 2026 (feria)', 'QUALIFIED', '2026-09-20', 'https://www.alimentaria-lisboa.pt/');
+    const anuga = fairSignal(fake, t, 'Anuga Select Ibérica 2027 (1ª edición) (feria)', 'QUALIFIED', daysFromToday(60), ANUGA_URL);
+    const bww = fairSignal(fake, t, 'Barcelona Wine Week 2027 (feria)', 'QUALIFIED', daysFromToday(80), BWW_URL);
+    const past = fairSignal(fake, t, 'Alimentaria Lisboa 2026 (feria)', 'QUALIFIED', daysFromToday(-60), 'https://www.alimentaria-lisboa.pt/');
     const web = new FakeWeb()
       .page(ANUGA_URL, '<title>Anuga Select Ibérica 2027</title><p>Expositores próximamente.</p>')
       .page(BWW_URL, '<title>Barcelona Wine Week 2027</title><p>Expositores próximamente.</p>');
@@ -180,8 +188,8 @@ describe.skipIf(!dbAvailable)('signal-driven daily prospecting (PostgreSQL)', ()
     const t = `${tenant}-trig`;
     const seeded = await seedProspector(handle.db, { tenantId: t });
     const fake = new FakeTwenty();
-    const anuga = fairSignal(fake, t, 'Anuga Select Ibérica 2027 (feria)', 'QUALIFIED', '2027-01-20', ANUGA_URL);
-    const bww = fairSignal(fake, t, 'Barcelona Wine Week 2027 (feria)', 'QUALIFIED', '2027-02-10', BWW_URL);
+    const anuga = fairSignal(fake, t, 'Anuga Select Ibérica 2027 (feria)', 'QUALIFIED', daysFromToday(60), ANUGA_URL);
+    const bww = fairSignal(fake, t, 'Barcelona Wine Week 2027 (feria)', 'QUALIFIED', daysFromToday(80), BWW_URL);
     // A run of another task (same agent) on Anuga, as the trigger on qualification records it.
     await handle.db.insert(agentExecutions).values({
       tenantId: t,
@@ -200,7 +208,7 @@ describe.skipIf(!dbAvailable)('signal-driven daily prospecting (PostgreSQL)', ()
     await seedProspector(handle.db, { tenantId: t });
     const fake = new FakeTwenty();
     const past = fairSignal(fake, t, 'Fruit Attraction 2026 (feria)', 'NEW', '2026-10-01', 'https://www.ifema.es/fruit-attraction');
-    fairSignal(fake, t, 'Feria Nueva 2027 (feria)', 'NEW', '2027-05-01', 'https://www.ferianueva.com/');
+    fairSignal(fake, t, 'Feria Nueva 2027 (feria)', 'NEW', daysFromToday(140), 'https://www.ferianueva.com/');
     const r = await dailyRun(t, processorFor(fake, new FakeWeb()), []);
     expect(r.run.status).toBe('COMPLETED');
     expect(r.output).toMatchObject({ outcome: 'SKIPPED', reason: '0 señales calificadas', cost: { model: 0 } });

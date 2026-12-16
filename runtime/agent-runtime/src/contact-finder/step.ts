@@ -25,13 +25,15 @@ import {
   type ResearchWriteState,
 } from './research.js';
 import { contactPeople } from './people.js';
+import { cleanJobTitle, isPersonMailbox, splitPersonName } from '../crm/people.js';
+import { ENRICH_BUDGET_EXHAUSTED } from './enrich/types.js';
 import { acceptTriage, buildContactTriagePrompt, CONTACT_TRIAGE_JSON_SCHEMA, CONTACT_TRIAGE_SYSTEM_PROMPT, parseContactTriage } from './triage.js';
 
 export interface ContactStepConfig {
   enabled: boolean;
   /** LLM tie-break between equally ranked candidates. */
   llmTriage: boolean;
-  /** Phase 2 for VALIDATED hypotheses without a published address. */
+  /** Phase 2 (people) for VALIDATED hypotheses without a published address or with a generic one only. */
   enrich: boolean;
 }
 
@@ -63,8 +65,32 @@ export type ContactStepResult =
       people: ContactPersonWrite[];
       candidates: number;
       enrich: FinderResult['enrich'];
+      /** The chosen address is a PERSON with a name (tanda 27): the draft greets them by name. */
+      person: ContactStepPerson | null;
+      /** The web's generic mailbox kept as an alternative to the chosen person. */
+      alternative: string | null;
+      /** `enrich_budget_exhausted` when the lookup budget stopped phase 2. */
+      warnings: string[];
     }
   | { status: 'error'; error: { code: string; message: string }; email: null };
+
+export interface ContactStepPerson {
+  email: string;
+  firstName: string;
+  lastName: string;
+  jobTitle: string | null;
+  origin: string;
+}
+
+/** The chosen candidate as a person (name that reads as a person + personal mailbox), or null. */
+export function chosenPerson(result: Pick<FinderResult, 'chosen' | 'candidates'>): ContactStepPerson | null {
+  if (!result.chosen) return null;
+  const c = result.candidates.find((x) => x.email === result.chosen!.email);
+  if (!c || !c.name || !isPersonMailbox(c.email)) return null;
+  const split = splitPersonName(c.name);
+  if (!split) return null;
+  return { email: c.email, firstName: split.firstName, lastName: split.lastName, jobTitle: cleanJobTitle(c.jobTitle), origin: c.origin };
+}
 
 export interface ContactPersonWrite {
   email: string;
@@ -93,7 +119,7 @@ export async function runContactStep(run: ProspectorRun, subject: ContactStepSub
   if (!company.domain) return { status: 'skipped', reason: 'la empresa no tiene dominio en el CRM', email: null };
 
   // 1. Search (web first; enrichment only for VALIDATED hypotheses, when enabled).
-  const found = await run.callTool('find_contact', { companyName: company.name, domain: company.domain, allowEnrich: cfg.enrich && h.status === 'VALIDATED' });
+  const found = await run.callTool('find_contact', { companyName: company.name, domain: company.domain, allowEnrich: cfg.enrich && h.status === 'VALIDATED', hypothesisId: h.id });
   if (found.result.status !== 'ok') return { status: 'error', error: toolError(found), email: null };
   const result = found.result.output as FindContactOutput as FinderResult;
 
@@ -168,5 +194,8 @@ export async function runContactStep(run: ProspectorRun, subject: ContactStepSub
     people,
     candidates: result.candidates.length,
     enrich: result.enrich,
+    person: usable && usable === result.chosen?.email ? chosenPerson(result) : null,
+    alternative: result.alternative?.email ?? null,
+    warnings: result.enrich.status === 'budget_exhausted' ? [ENRICH_BUDGET_EXHAUSTED] : [],
   };
 }

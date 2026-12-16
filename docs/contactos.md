@@ -6,6 +6,8 @@ Este documento es la referencia del diseño: por qué se hace así, qué hace ca
 
 Desde la tanda 19, cuando la web publica a una **persona con nombre y cargo**, el ContactFinder además la crea en la pestaña nativa **Personas** de Twenty ([detalle](#la-person-nativa)), para que los correos con esa dirección se asocien a su ficha.
 
+Desde la tanda 27, el sistema **prefiere personas a buzones**: Hunter se consulta también cuando la web solo da un buzón genérico, y existe un comando para mejorar los borradores pendientes ([detalle](#tanda-27-personas-en-vez-de-buzones)).
+
 > **Nota:** este documento describe la especificación de la tanda 17, ampliada en la tanda 19 con la Person nativa. Los nombres exactos de variables, endpoints y comandos son los del código y del [README del runtime](../runtime/agent-runtime/README.md); si alguno difiere, manda el README. Los puntos marcados `[POR VERIFICAR]` dependen de la implementación final.
 
 ## Contenido
@@ -15,6 +17,7 @@ Desde la tanda 19, cuando la web publica a una **persona con nombre y cargo**, e
 1. [Prioridad entre candidatos](#prioridad-entre-candidatos)
 1. [La Person nativa](#la-person-nativa)
 1. [Fase 2: enriquecimiento externo](#fase-2-enriquecimiento-externo)
+1. [Tanda 27: personas en vez de buzones](#tanda-27-personas-en-vez-de-buzones)
 1. [Qué nunca hace](#qué-nunca-hace)
 1. [Base legal, en términos llanos](#base-legal-en-términos-llanos)
 1. [Cómo leer el Research de contacto](#cómo-leer-el-research-de-contacto)
@@ -101,8 +104,8 @@ Se activa solo si configuras un proveedor. Por defecto está **apagada**: sin va
 Condiciones para que se haga una consulta, todas a la vez:
 
 - La hipótesis está `VALIDATED`.
-- Tras la fase 1, **sigue sin email** (**Email to** vacío).
-- Queda cupo diario (`ENRICH_MAX_LOOKUPS_PER_DAY`, 25 por defecto).
+- Tras la fase 1, **sigue sin email** (**Email to** vacío) **o solo hay un buzón genérico** (`info@`, `contacto@`…) y ninguno de función relevante (desde la [tanda 27](#tanda-27-personas-en-vez-de-buzones); hasta la tanda 26 solo se consultaba si no había ningún email).
+- Queda cupo diario (`ENRICH_MAX_LOOKUPS_PER_DAY`, 25 por defecto) **y del ciclo de Hunter** (`ENRICH_MAX_LOOKUPS_PER_CYCLE`, 45 por defecto), y a la cuenta de Hunter le quedan más búsquedas que la reserva (`ENRICH_RESERVE_SEARCHES`, 5). Tanda 27.
 - El dominio no está en la lista de supresión.
 
 Qué hace con la respuesta del proveedor:
@@ -116,13 +119,77 @@ Todo dato obtenido por esta vía queda con **proveedor, confianza y fecha** en e
 
 El proveedor `stub` (para desarrollo y pruebas) devuelve datos ficticios sin salir a la red. `hunter` usa Hunter.io con `ENRICH_API_KEY`.
 
+## Tanda 27: personas en vez de buzones
+
+> **Estado: hecha (2026-12-16).** Decisión del usuario del 2026-12-16, reconciliada con la implementación; si algo difiere, manda el [README del runtime](../runtime/agent-runtime/README.md).
+
+### Por qué
+
+En dos meses el sistema contactó con 72 empresas y consiguió 2 interesados (2,8 %). El 76 % de los primeros correos fue a buzones genéricos (`info@`, `comercial@`…), que no lee quien decide. Hasta la tanda 26, la fase 2 solo se consultaba cuando la web no daba **nada**; si daba un `info@`, el sistema se daba por satisfecho. La tanda 27 invierte la preferencia: **una persona con nombre y cargo vale más que un buzón**.
+
+### La nueva regla de Hunter
+
+Se consulta Hunter (fase 2) cuando, tras la fase 1:
+
+- **No hay ningún email**, como hasta ahora; o
+- **solo hay un buzón genérico** (`info@`, `contacto@`…).
+
+**No se gasta crédito** si la web ya publica un buzón de función relevante (`marketing@`, `eventos@`…) o una persona con cargo: ya es un destinatario razonable.
+
+La consulta pide personas de **marketing, comunicación, dirección y ventas**. La persona se elige con estas reglas:
+
+| Regla | Detalle |
+|---|---|
+| **Confianza** | 0,7 o más, y con **cargo** devuelto. Sin cargo, no se elige. |
+| **Prioridad por cargo** | Marketing, comunicación y eventos > dirección > comercial > compras. |
+| **Supresión** | Nunca se elige una dirección o dominio de la [lista de supresión](email-warmup.md#gestión-de-bajas-y-lista-de-supresión). |
+| **El genérico no se pierde** | Queda como **alternativa** en el Research «Contacto — empresa», por si prefieres escribir al buzón. |
+
+La persona elegida pasa por el mismo camino que cualquier otra: rellena **Email to** (solo si estaba vacío o lo había puesto el sistema), crea su [Person nativa](#la-person-nativa) y deja el proveedor, la confianza y la fecha en el Research.
+
+### Presupuesto mensual persistente
+
+El plan Free de Hunter permite 50 búsquedas al mes, con reinicio el **16 de cada mes**. Desde la tanda 27 el presupuesto tiene tres frenos, y se para en cuanto salta el primero:
+
+1. **Saldo real de Hunter.** Antes de consultar lee `GET /v2/account` (no gasta créditos). Si quedan 5 búsquedas o menos (`ENRICH_RESERVE_SEARCHES`), no consulta: esas quedan para tus búsquedas manuales.
+1. **Tope propio por ciclo** (`ENRICH_MAX_LOOKUPS_PER_CYCLE`, 45), contado desde el día en que Hunter renovó, no desde el día 1.
+1. **Tope diario** (`ENRICH_MAX_LOOKUPS_PER_DAY`).
+
+Los dos topes propios se cuentan en la auditoría (`contact.enrich_lookup`, una fila por consulta, escrita antes de llamar), así que sobreviven a reinicios. Si `/account` no responde, el sistema entra en modo prudente: solo el tope diario y como máximo 2 consultas por ejecución.
+
+**Nivel de decisión.** De Hunter solo se acepta a alguien con cargo de decisión: se piden personas `senior` o `executive`, se descartan siempre los cargos de apoyo (asistente, administrativo, becario, recepción, secretaría) y en dirección, comercial y compras el cargo debe llevar «director», «responsable», «jefe», «gerente», «manager», «head», CEO o similar. Si no queda nadie válido, se mantiene el buzón genérico. Motivo: en la prueba real del 2026-12-16 el primer criterio eligió a un «Project Management Administrator». Cómo ver el consumo: [runbook](runbook-local.md#ver-el-consumo-de-hunter).
+
+### Mejorar los borradores que ya existen: `contacts:upgrade-generic`
+
+Los borradores aún no enviados que iban a un genérico pueden mejorarse con el nuevo comando (desde `runtime/agent-runtime/`):
+
+```bash
+pnpm contacts:upgrade-generic            # ensayo: muestra qué cambiaría, no escribe nada
+pnpm contacts:upgrade-generic --limit 10 # limita a 10 hipótesis
+pnpm contacts:upgrade-generic --apply    # aplica los cambios
+```
+
+Qué hace y qué no:
+
+- **Ensayo por defecto.** Sin `--apply`, solo informa.
+- Solo toca borradores **aún no enviados** cuyo **Email to** lo puso **el sistema** y es un **genérico**.
+- **Nunca toca** lo que haya cambiado el comercial, ni lo aprobado o enviado.
+- Respeta los topes diario y mensual: cada hipótesis mejorada gasta una consulta. `--limit` te deja repartir el cupo.
+- Si encuentra una persona, aplica la misma regla de elección; si no, deja todo como está.
+
+> **Precaución:** usa primero el ensayo y revisa la lista. Con 45 consultas al mes, lanza `--apply` con `--limit` para no agotar el cupo de las hipótesis nuevas.
+
+### La métrica
+
+El [resumen semanal del setter](ai-setter.md#canales-y-estrategia) muestra qué porcentaje de los primeros contactos fue a una **persona con nombre** frente a un **buzón genérico**. Es el indicador de que el cambio funciona (el punto de partida es el 76 % a genéricos).
+
 ## Qué nunca hace
 
 - **No inventa emails.** Nunca construye una dirección a partir de un patrón (`nombre.apellido@dominio`) ni adivina buzones. Si no hay un email publicado o devuelto por un proveedor, la hipótesis queda sin destinatario.
 - **No pisa lo manual.** Si **Email to** ya tiene un valor, el sistema no lo cambia, aunque encuentre otro mejor: el candidato queda en el Research y la decisión es tuya. Lo que escribes tú manda siempre. Lo mismo vale para una Person creada por ti.
 - **No crea Person de buzones genéricos** ni de nombres sin email publicado.
 - **No envía nada.** Ni emails ni mensajes. Rellenar **Email to** no avisa a nadie.
-- **No consulta proveedores sin un hueco real.** Si la hipótesis ya tiene destinatario, o la fase 1 lo ha encontrado, no se gasta ninguna consulta.
+- **No consulta proveedores sin un hueco real.** Si la hipótesis ya tiene destinatario, o la fase 1 ha encontrado una persona o un buzón de función relevante, no se gasta ninguna consulta (un buzón genérico sí se considera un hueco desde la tanda 27).
 - **No usa direcciones de otros dominios** distintos del de la empresa.
 - **No usa direcciones de la lista de supresión**, ni de dominios suprimidos.
 - **No sondea buzones por SMTP** en esta versión.
@@ -176,6 +243,8 @@ Todas con valor por defecto seguro. La tabla completa con el resto de variables 
 | `ENRICH_PROVIDER` | vacía (apagado) | `stub` o `hunter`. Sin valor, la fase 2 no hace nada. La fase 1 no depende de esta variable. |
 | `ENRICH_API_KEY` | vacía | Clave del proveedor. Es un secreto: solo en `deployments/.env`. Obligatoria con `ENRICH_PROVIDER=hunter`. |
 | `ENRICH_MAX_LOOKUPS_PER_DAY` | `25` | Tope diario de consultas al proveedor. Al agotarse, las hipótesis sin email esperan al día siguiente. |
+| `ENRICH_MAX_LOOKUPS_PER_CYCLE` | `45` | Tope propio de consultas por **ciclo de Hunter** (desde el día en que Hunter renueva, hoy el 16 de cada mes; no el mes natural). Se cuenta en la auditoría (`contact.enrich_lookup`), así que **sobrevive a reinicios**. Tanda 27 |
+| `ENRICH_RESERVE_SEARCHES` | `5` | Búsquedas de Hunter que el sistema nunca gasta, para tus búsquedas manuales. Antes de cada consulta lee el saldo real con `GET /v2/account` (no gasta créditos); si quedan esas o menos, no consulta. Tanda 27 |
 
 ## Apollo y otras bases de datos
 
@@ -208,6 +277,7 @@ Hasta entonces, la regla es la de este documento: web propia primero, un proveed
 - **Las Person no llevan `tenantId`.** Es un objeto estándar de Twenty: el aislamiento por tenant es por convención, y solo `publiexpe` escribe en él ([límites](twenty-nativo.md#límites-conocidos)).
 - **Un nombre sin cargo** crea la Person con el cargo vacío; el cargo se completa solo si una pasada posterior lo encuentra `[POR VERIFICAR]`.
 - **El tope diario de la fase 2 retrasa, no pierde.** Lo que no cabe hoy se procesa mañana.
+- **El tope mensual sí limita el volumen real** (tanda 27): con 45 consultas al mes y el plan Free de Hunter, no se puede enriquecer a todas las empresas. Hay que reservar el cupo para las hipótesis donde más aporta (las que solo tienen un genérico).
 
 ## Documentos relacionados
 

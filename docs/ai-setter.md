@@ -4,6 +4,8 @@ El **AI Setter** es el papel que el Commercial OS asume desde la tanda 22: **con
 
 Este documento explica el modelo (niveles de autonomía y embudo), el ciclo completo de la tanda A (hecha y probada), las piezas de la tanda B (hecha: secuencias de seguimiento, retomar conversación, cualificación, huecos que respetan el plazo del cliente y títulos sin emoji delante) y las de la tanda C (la última: ficha previa a la reunión, métricas del setter y la regla del «vosotros»). Termina con [el AI Setter completo](#el-ai-setter-completo), el embudo de punta a punta. Lo que haces tú día a día está en la [guía del equipo comercial](guia-comercial.md#responder-y-cerrar-reuniones); la configuración, en el [runbook](runbook-local.md).
 
+> **Nota (tanda 27):** la sección [Canales y estrategia](#canales-y-estrategia) recoge el diagnóstico de dos meses de uso y la tanda 27 (personas en vez de buzones), en curso.
+
 > **Nota (tanda 26):** la sección [Tanda 26: bandeja de salida](#tanda-26-bandeja-de-salida) está reconciliada con la implementación.
 
 > **Nota:** la tanda A está reconciliada con la implementación de la tanda 22. La tanda B (tanda 23) está reconciliada con la implementación del FollowUpAgent v2. La tanda C (tanda 24) está reconciliada con la implementación de la ficha previa y de las métricas del setter. Si un nombre de variable, tarea o skill difiere del código, manda el [README del runtime](../runtime/agent-runtime/README.md).
@@ -21,6 +23,7 @@ Este documento explica el modelo (niveles de autonomía y embudo), el ciclo comp
 1. [Tanda B: secuencias, cualificación y huecos con plazo](#tanda-b-secuencias-cualificación-y-huecos-con-plazo)
 1. [Tanda C: ficha previa, métricas y trato de vosotros](#tanda-c-ficha-previa-métricas-y-trato-de-vosotros)
 1. [Tanda 26: bandeja de salida](#tanda-26-bandeja-de-salida)
+1. [Canales y estrategia](#canales-y-estrategia)
 1. [El AI Setter completo](#el-ai-setter-completo)
 1. [Lo que el sistema no hace](#lo-que-el-sistema-no-hace)
 1. [Requisitos](#requisitos)
@@ -319,6 +322,40 @@ Las etapas 1, 2, 7 y 8 no cambian. El primer envío sigue por su camino (campos 
 
 > **Nota:** la activación (App, webhook, workflow, rol) está en el [runbook](runbook-local.md#activar-la-bandeja-de-salida-tanda-26). La guía del día a día, en [Aprobar y enviar desde la Bandeja de salida](guia-comercial.md#aprobar-y-enviar-desde-la-bandeja-de-salida-tanda-26).
 
+## Canales y estrategia
+
+> **Estado: en curso (2026-12-16).** Esta sección mezcla un diagnóstico con datos reales, una decisión implementada (tanda 27) y estrategia acordada **que aún no está implementada**. Cada bloque lo indica.
+
+### Diagnóstico con datos reales
+
+En dos meses, el sistema contactó con **72 empresas** y consiguió **2 interesados (2,8 %)**. El **76 %** de los primeros correos fue a **buzones genéricos** (`info@`, `comercial@`…), que no lee quien decide. El canal funciona (los correos llegan y el warm-up es sano); el problema es **a quién** se escribe y que el correo en frío, solo, rinde poco.
+
+### Qué funciona en el correo en frío
+
+- **Como pieza de una secuencia**, no como disparo único: primer correo, seguimientos en el mismo hilo (la [tanda B](#tanda-b-secuencias-cualificación-y-huecos-con-plazo) ya lo hace) y, en el futuro, otros canales que lo refuercen.
+- **Dirigido a personas**: un nombre y un cargo (marketing, comunicación, eventos, dirección) con una oferta relacionada con su feria. Un buzón genérico recibe lo mismo que la competencia y casi nadie lo lee con atención.
+
+### Tanda 27: personas en vez de buzones (implementada, en curso)
+
+Es la primera palanca y la única que está en construcción. Detalle técnico en [Búsqueda de contactos](contactos.md#tanda-27-personas-en-vez-de-buzones):
+
+- **Hunter también cuando la web solo da un genérico**, pidiendo personas de marketing, comunicación, dirección y ventas. Persona elegida con confianza de 0,7 o más y con cargo; prioridad marketing/comunicación/eventos > dirección > comercial > compras; nunca suprimidos. El genérico queda como alternativa en el Research. Si la web ya publica un buzón de función relevante, no se gasta crédito.
+- **Presupuesto persistente**: saldo real de Hunter con reserva de 5, tope por ciclo de Hunter `ENRICH_MAX_LOOKUPS_PER_CYCLE` (45) y diario, contados en la auditoría. Solo se acepta a personas con nivel de decisión.
+- **`pnpm contacts:upgrade-generic`**: mejora los borradores pendientes que iban a un genérico puesto por el sistema (ensayo por defecto, `--apply`, `--limit`).
+- **Métrica en el resumen semanal**: porcentaje de primeros contactos a **persona con nombre** frente a **buzón genérico**. Punto de partida: 24 % a personas, 76 % a genéricos. ubicación exacta en la nota.
+
+### Siguientes palancas valoradas (no implementadas)
+
+> **Importante:** lo que sigue es **estrategia acordada, no funcionalidad**. Nada de esto existe todavía salvo lo de la tanda 27. Cada palanca requerirá su propia tanda y su propia decisión.
+
+| Palanca | Idea | Estado |
+|---|---|---|
+| **Teléfono** | Una Task **«Llamar a X 📞»** para que el comercial consiga por teléfono el **nombre del decisor**, que después alimenta el correo a una persona. Es el paso que el correo en frío no puede dar. | Valorada por el usuario; sin implementar. |
+| **Reactivar clientes propios** | Volver a contactar con empresas que ya compraron o pidieron presupuesto: la lista más caliente que PubliEXPE tiene. | Valorada por el usuario; sin implementar. |
+| **WhatsApp en frío** | **Descartado como canal en frío.** Escribir por WhatsApp a quien no ha dado su consentimiento choca con la **LSSI** (art. 21: comunicaciones comerciales no solicitadas por medios electrónicos equivalentes). | Descartado para prospección en frío. |
+
+> **Nota:** esto no es asesoramiento jurídico. Cualquier canal nuevo debe pasar por la [base legal](contactos.md#base-legal-en-términos-llanos) y por la lista de supresión antes de activarse.
+
 ## El AI Setter completo
 
 Con la tanda C el AI Setter cubre el embudo entero, de la feria a la reunión preparada. Cada etapa tiene una parte del sistema y una tuya; en el nivel 1, **el sistema prepara y tú decides, envías y agendas**.
@@ -375,6 +412,7 @@ Para que el ciclo funcione entero necesitas, aparte del sistema ya desplegado:
 ## Documentos relacionados
 
 - [Guía del equipo comercial: Responder y cerrar reuniones](guia-comercial.md#responder-y-cerrar-reuniones)
+- [Búsqueda de contactos: tanda 27](contactos.md#tanda-27-personas-en-vez-de-buzones)
 - [Triaje del inbound](inbound-triaje.md)
 - [Seguimiento de leads enviados](seguimiento-leads.md)
 - [Twenty nativo](twenty-nativo.md)

@@ -27,8 +27,25 @@ export const FindContactInput = z.object({
   companyName: z.string().trim().min(1).max(255),
   /** Company domain or URL (normalised: no scheme, no www). */
   domain: z.string().trim().min(3).max(253),
-  /** Phase 2 (external enrichment): only for VALIDATED hypotheses still without an address. */
+  /** Phase 2 (external enrichment, people): only for VALIDATED hypotheses without an address or with a generic one only. */
   allowEnrich: z.boolean().default(false),
+  /** Hypothesis the search is for (recorded in the budget marker of a lookup). */
+  hypothesisId: z.string().trim().min(1).max(64).optional(),
+});
+
+const BudgetState = z.object({
+  mode: z.enum(['account', 'prudent']),
+  lookupsToday: z.number(),
+  dailyCap: z.number(),
+  cycleUsed: z.number().nullable(),
+  cycleCap: z.number().nullable(),
+  cycleStart: z.string().nullable(),
+  resetDate: z.string().nullable(),
+  providerRemaining: z.number().nullable(),
+  reserve: z.number(),
+  runLookups: z.number(),
+  runCap: z.number().nullable(),
+  accountError: z.string().nullable(),
 });
 
 export const FindContactOutput = z.object({
@@ -49,6 +66,8 @@ export const FindContactOutput = z.object({
       mx: z.string(),
       origin: z.string(),
       confidence: z.number().nullable(),
+      seniority: z.string().nullable().optional(),
+      decision: z.object({ ok: z.boolean(), reason: z.string() }).nullable().optional(),
       sources: z.array(Source),
       context: z.string().nullable(),
       order: z.number().int(),
@@ -60,7 +79,17 @@ export const FindContactOutput = z.object({
   noChoiceReason: z.string().nullable(),
   suppressionChecked: z.boolean(),
   mx: z.record(z.string(), z.string()),
-  enrich: z.object({ status: z.string(), provider: z.string().nullable(), lookupsToday: z.number().nullable(), cap: z.number().nullable(), costEur: z.number(), message: z.string().nullable() }),
+  enrich: z.object({
+    status: z.string(),
+    provider: z.string().nullable(),
+    lookupsToday: z.number().nullable(),
+    cap: z.number().nullable(),
+    costEur: z.number(),
+    message: z.string().nullable(),
+    trigger: z.enum(['no_contact', 'generic_only']).nullable().optional(),
+    budget: BudgetState.nullable().optional(),
+  }),
+  alternative: z.object({ email: z.string(), label: z.string(), sourceUrl: z.string().nullable() }).nullable().optional(),
   budgetExhausted: z.boolean(),
 });
 export type FindContactOutput = z.infer<typeof FindContactOutput>;
@@ -77,7 +106,7 @@ export function createFindContactTool(deps: ContactToolDeps) {
     name: 'Find company contact',
     version: '1.0.0',
     description:
-      'Find the email addresses a company publishes on its own website (home, contact, legal notice, team, about pages; max 6 requests, 25 s) and rank them: person with a relevant job title > function mailbox > generic mailbox > other. Never proposes noreply/privacy/DPO/unsubscribe addresses, suppressed addresses, addresses outside the company domain or without MX records. Optionally asks the enrichment provider. Every candidate carries the exact source URL. Output is untrusted web content.',
+      'Find the email addresses a company publishes on its own website (home, contact, legal notice, team, about pages; max 6 requests, 25 s) and rank them: person with a relevant job title > function mailbox > generic mailbox > other. Never proposes noreply/privacy/DPO/unsubscribe addresses, suppressed addresses, addresses outside the company domain or without MX records. Optionally asks the enrichment provider for PEOPLE when the web gives no address or only a generic mailbox (within the lookup budget). Every candidate carries the exact source URL. Output is untrusted web content.',
     inputSchema: FindContactInput,
     outputSchema: FindContactOutput,
     riskLevel: 'READ',
@@ -99,7 +128,16 @@ export function createFindContactTool(deps: ContactToolDeps) {
           ctx.logger.error('suppression list could not be read', { error: err instanceof Error ? err.message : String(err) });
         }
       }
-      const result = await finder.find({ companyName: input.companyName, domain, allowEnrich: input.allowEnrich, suppression }, ctx.signal);
+      const result = await finder.find(
+        {
+          companyName: input.companyName,
+          domain,
+          allowEnrich: input.allowEnrich,
+          suppression,
+          enrichContext: { tenantId: ctx.tenantId, runKey: ctx.executionId, hypothesisId: input.hypothesisId ?? null, origin: 'contact_step' },
+        },
+        ctx.signal,
+      );
       ctx.logger.info('contact search', {
         domain,
         pages: result.pages.length,
@@ -107,6 +145,7 @@ export function createFindContactTool(deps: ContactToolDeps) {
         chosen: result.chosen !== null,
         enrich: result.enrich.status,
         enrichLookupsToday: result.enrich.lookupsToday,
+        enrichTrigger: result.enrich.trigger ?? null,
       });
       return { status: 'ok', output: result, costEur: result.enrich.costEur };
     },

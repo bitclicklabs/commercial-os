@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { buildServer } from './api/server.js';
 import { loadConfig } from './config.js';
 import { createDb } from './db/client.js';
+import { registerEnrichDb } from './contact-finder/enrich/index.js';
 import { BullEventQueue, EventBus, eventsQueueName } from './events/event-bus.js';
 import { BullWebhookDeliveryQueue, WebhookDeliveryWorker, WebhookDispatcher, webhooksQueueName } from './events/webhook-delivery.js';
 import { countReadyRevalidations } from './experiments/revalidation-service.js';
@@ -33,6 +34,8 @@ async function main(): Promise<void> {
   for (const w of catalogBoot.warnings) console.warn(`[catalog] ${w}`);
   if (!catalogBoot.ok) throw new Error(`invalid catalog configuration: ${catalogBoot.errors.join('; ')}`);
   const dbHandle = createDb(config.databaseUrl);
+  // Tanda 27: the enrichment lookups are counted on audit_log (persistent budget); without it the real provider is never asked.
+  registerEnrichDb(dbHandle.db);
   const queue = new BullRunQueue(config.queueName, config.redisUrl);
   const has = (...roles: string[]) => config.role === 'all' || roles.includes(config.role);
 

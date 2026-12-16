@@ -346,11 +346,17 @@ describe('Hunter.io client against a local HTTP stub (real answer shape)', () =>
   let base = '';
   const seen: string[] = [];
   let mode: 'ok' | '401' | '429' = 'ok';
+  let accountUsed = 0;
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       seen.push(req.url ?? '');
       res.setHeader('content-type', 'application/json; charset=utf-8');
+      if ((req.url ?? '').startsWith('/v2/account') && mode !== '401') {
+        // Shape of GET /v2/account (Free plan, verified by the PM on 2026-12-16).
+        res.end(JSON.stringify({ data: { plan_name: 'Free', plan_level: 0, reset_date: '2027-01-16', requests: { searches: { used: accountUsed, available: 50 }, verifications: { used: 0, available: 100 } } } }));
+        return;
+      }
       if (mode === '401') {
         res.statusCode = 401;
         res.end(JSON.stringify({ errors: [{ id: 'authentication_failed', code: 401, details: 'No user found for the API key supplied' }] }));
@@ -406,10 +412,11 @@ describe('Hunter.io client against a local HTTP stub (real answer shape)', () =>
     mode = 'ok';
     const hunter = new HunterProvider({ apiKey: 'test-key', baseUrl: base, minIntervalMs: 0 });
     const out = await hunter.lookup('bodegas-ejemplo.es', signal());
-    expect(seen.at(-1)).toMatch(/^\/v2\/domain-search\?domain=bodegas-ejemplo\.es&limit=10&api_key=test-key$/);
+    // People only, from the departments that decide the merchandising (Hunter v2: type, comma-delimited department).
+    expect(seen.at(-1)).toBe('/v2/domain-search?domain=bodegas-ejemplo.es&type=personal&seniority=senior%2Cexecutive&department=marketing%2Ccommunication%2Cexecutive%2Cmanagement%2Csales%2Cprocurement&limit=10&api_key=test-key');
     expect(out).toEqual([
-      { email: 'carmen.lara@bodegas-ejemplo.es', firstName: 'Carmen', lastName: 'Lara', position: 'Marketing Director', department: 'marketing', confidence: 0.94, sources: ['https://bodegas-ejemplo.es/equipo'] },
-      { email: 'info@bodegas-ejemplo.es', firstName: null, lastName: null, position: null, department: null, confidence: 0.81, sources: [] },
+      { email: 'carmen.lara@bodegas-ejemplo.es', firstName: 'Carmen', lastName: 'Lara', position: 'Marketing Director', department: 'marketing', seniority: 'executive', confidence: 0.94, sources: ['https://bodegas-ejemplo.es/equipo'] },
+      { email: 'info@bodegas-ejemplo.es', firstName: null, lastName: null, position: null, department: null, seniority: null, confidence: 0.81, sources: [] },
     ]);
   });
 
@@ -418,7 +425,7 @@ describe('Hunter.io client against a local HTTP stub (real answer shape)', () =>
     mode = '401';
     await expect(hunter.lookup('x.es', signal())).rejects.toMatchObject({ code: 'ENRICH_UNAUTHORIZED' });
     mode = '429';
-    const svc = new EnrichService(hunter, new DailyLookupBudget(5), { costPerLookupEur: 0.1 });
+    const svc = new EnrichService(hunter, new DailyLookupBudget(5), { costPerLookupEur: 0.1, requirePersistentLedger: false });
     expect(await svc.lookup('x.es', signal())).toMatchObject({ status: 'error', provider: 'hunter', code: 'ENRICH_RATE_LIMITED', lookupsToday: 1 });
   });
 
@@ -436,7 +443,7 @@ describe('Hunter.io client against a local HTTP stub (real answer shape)', () =>
     mode = 'ok';
     const provider: EnrichProvider = new HunterProvider({ apiKey: 'k', baseUrl: base, minIntervalMs: 0 });
     const web = new FakeWeb().page('https://bodegas-ejemplo.es/', '<html><body><p>' + 'Vinos. '.repeat(80) + '</p></body></html>');
-    const r = await finder(web, { enrich: new EnrichService(provider, new DailyLookupBudget(25), { costPerLookupEur: 0.1 }) }).find(
+    const r = await finder(web, { enrich: new EnrichService(provider, new DailyLookupBudget(25), { costPerLookupEur: 0.1, requirePersistentLedger: false }) }).find(
       { companyName: 'Bodegas Ejemplo', domain: 'bodegas-ejemplo.es', allowEnrich: true, suppression: EMPTY_LIST },
       signal(),
     );

@@ -339,6 +339,20 @@ La empresa no publica un email en su web. Tienes dos opciones:
 
 > **Importante:** que el sistema encuentre un contacto no significa que el correo salga. El envío sigue siendo tuyo: `Reviewed` y el botón. Los criterios legales y qué hace cada fase están en [Búsqueda de contactos](contactos.md).
 
+### Qué cambia con la tanda 27: más personas, menos buzones
+
+> **Estado: hecha (2026-12-16).** Solo se elige a una persona con **nivel de decisión** (marketing, dirección, comercial o compras con cargo de responsable, director, jefe, gerente…); los administrativos, asistentes y becarios se descartan y, si no queda nadie válido, se mantiene el buzón genérico.
+
+El 76 % de los primeros correos iba a un buzón genérico (`info@`, `comercial@`), que casi nadie que decide lee: en dos meses, 72 empresas contactadas y 2 interesados. Por eso el sistema ahora **busca una persona** también cuando la web solo da un genérico. Para ti:
+
+- **Verás más borradores dirigidos a una persona con nombre y cargo.** Revisa que el cargo tenga sentido para la oferta (marketing, comunicación, eventos, dirección). Es el mismo paso de siempre: abre el Research y comprueba la fuente.
+- **El genérico no desaparece: queda como alternativa en el Research «Contacto — empresa».** Si la persona no te convence, sustituye **Email to** por el buzón; tu valor manda y el sistema no lo vuelve a cambiar.
+- **El sistema no gasta crédito de Hunter si la web ya publica un buzón de función relevante** (`marketing@`, `eventos@`). Hay un tope mensual de consultas (45 en el plan gratuito), así que algunas empresas seguirán con genérico hasta el mes siguiente.
+- **Borradores ya preparados que iban a un genérico**: el equipo técnico puede mejorarlos con un comando. Solo toca los que el sistema rellenó y siguen sin enviar; **lo que hayas editado, aprobado o enviado no se toca**.
+- **Nueva métrica en el resumen semanal del lunes**: el **porcentaje de primeros contactos a persona con nombre** frente a buzón genérico. Debe subir semana a semana; el punto de partida es el 24 % a personas. Con pocos envíos, mira la tendencia, no una semana.
+
+> **Nota:** para decidir quién es el decisor de una cuenta importante, una llamada sigue siendo la vía más fiable. Hay una idea valorada (una Task «Llamar a X 📞»), pero **todavía no existe**; está en [Canales y estrategia](ai-setter.md#canales-y-estrategia).
+
 ## Personas y oportunidades
 
 Estas dos pestañas nativas de Twenty se llenan solas, pero con criterio: **no todo lo que el sistema propone es un trato**.

@@ -2,8 +2,12 @@
  * Stub enrichment provider (`ENRICH_PROVIDER=stub`, the default; also `hunter` without a key).
  * Its fixtures only cover RESERVED test domains (RFC 2606 `.example`): for any real domain it
  * returns nothing, so the default configuration never invents a contact.
+ *
+ * It also simulates Hunter `/v2/account` (tanda 27): by default a fresh Free plan (50 searches,
+ * none used, reset on the 16th); every lookup with results uses one search, like Hunter. Tests set
+ * `quota` (or `accountError`) to exercise the reserve and the prudent mode.
  */
-import type { EnrichCandidate, EnrichProvider } from './types.js';
+import { EnrichError, type EnrichCandidate, type EnrichProvider, type ProviderAccount } from './types.js';
 
 export const STUB_ENRICH_FIXTURES: Readonly<Record<string, readonly EnrichCandidate[]>> = {
   'conservas-ejemplo.example': [
@@ -31,14 +35,38 @@ export const STUB_ENRICH_FIXTURES: Readonly<Record<string, readonly EnrichCandid
   ],
 };
 
+export const STUB_DEFAULT_QUOTA: ProviderAccount = { resetDate: '2027-01-16', searches: { used: 0, available: 50, remaining: 50 } };
+
 export class StubEnrichProvider implements EnrichProvider {
   readonly name = 'stub';
   readonly calls: string[] = [];
+  /** `/account` calls (free). */
+  accountCalls = 0;
+  /** Simulated quota; null = the account cannot be read (prudent mode). */
+  quota: ProviderAccount | null;
+  accountError: EnrichError | null = null;
 
-  constructor(private readonly fixtures: Readonly<Record<string, readonly EnrichCandidate[]>> = STUB_ENRICH_FIXTURES) {}
+  constructor(
+    private readonly fixtures: Readonly<Record<string, readonly EnrichCandidate[]>> = STUB_ENRICH_FIXTURES,
+    quota: ProviderAccount | null = STUB_DEFAULT_QUOTA,
+  ) {
+    this.quota = quota ? { resetDate: quota.resetDate, searches: { ...quota.searches } } : null;
+  }
 
   async lookup(domain: string): Promise<EnrichCandidate[]> {
     this.calls.push(domain);
-    return (this.fixtures[domain.toLowerCase()] ?? []).map((c) => ({ ...c, sources: [...c.sources] }));
+    const out = (this.fixtures[domain.toLowerCase()] ?? []).map((c) => ({ ...c, sources: [...c.sources] }));
+    if (out.length > 0 && this.quota) {
+      this.quota.searches.used += 1;
+      this.quota.searches.remaining = Math.max(0, this.quota.searches.remaining - 1);
+    }
+    return out;
+  }
+
+  async account(): Promise<ProviderAccount> {
+    this.accountCalls += 1;
+    if (this.accountError) throw this.accountError;
+    if (!this.quota) throw new EnrichError('ENRICH_ACCOUNT_UNAVAILABLE', 'stub: cuenta no disponible');
+    return { resetDate: this.quota.resetDate, searches: { ...this.quota.searches } };
   }
 }

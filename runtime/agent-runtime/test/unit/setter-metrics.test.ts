@@ -181,6 +181,8 @@ describe('computeSetterMetrics', () => {
       { origen: 'Feria Hostelco 2026', signal_id: 'sig-1', primeros_contactos: 1, respuestas_humanas: 1, interesados: 1, reuniones: 1 },
       { origen: 'sin atribuir', signal_id: null, primeros_contactos: 2, respuestas_humanas: 1, interesados: 0, reuniones: 0 },
     ]);
+    // Tanda 27: the three first contacts went to personal mailboxes, none to a generic one.
+    expect(m.destinatarios_primer_contacto).toEqual({ persona: 3, buzon_generico: 0, buzon_funcion: 0, otros: 0, pct_persona: 100, pct_generico: 0 });
     expect(m.no_disponible).toEqual({});
   });
 
@@ -301,6 +303,9 @@ describe('weekly note', () => {
     expect(title).toBe('Resumen semanal del setter — semana del 16/11 📊');
     expect(markdown).toContain('| Primeros contactos | 3 | 0 | ↑ +3 |');
     expect(markdown).toContain('| Seguimientos enviados | 4 | n/d | — |');
+    expect(markdown).toContain('| Primeros contactos a persona con nombre | 100,0 % | n/d | — |');
+    expect(markdown).toContain('| Primeros contactos a buzón genérico | 0,0 % | n/d | — |');
+    expect(markdown).toContain('**Primeros contactos a persona con nombre vs buzón genérico:** 100,0 % a personas (3) frente a 0,0 % a buzones genéricos (0)');
     expect(markdown).toContain('| Feria Hostelco 2026 | 1 | 1 | 1 | 1 |');
     expect(markdown).toContain('| Sin atribuir | 2 | 1 | 0 | 0 |');
     expect(markdown).toContain('### Para esta semana');

@@ -29,7 +29,7 @@ export interface ContactPersonCandidate {
 function usable(c: ContactCandidate): boolean {
   if (!c.onDomain || c.tier > 4 || c.mx !== 'ok') return false;
   if (c.origin === 'web') return true;
-  return (c.confidence ?? 0) >= ENRICH_MIN_CONFIDENCE && !!c.jobTitle && c.jobTitle.trim().length > 0;
+  return (c.confidence ?? 0) >= ENRICH_MIN_CONFIDENCE && !!c.jobTitle && c.jobTitle.trim().length > 0 && c.decision?.ok === true;
 }
 
 export function contactPeople(result: Pick<FinderResult, 'candidates' | 'chosen' | 'suppressionChecked'>): ContactPersonCandidate[] {

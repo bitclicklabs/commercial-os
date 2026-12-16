@@ -61,7 +61,9 @@ export function researchConfidence(result: Pick<FinderResult, 'chosen' | 'candid
 export interface ResearchWriteState {
   hypothesisName: string;
   /** What happened with `emailTo`. */
-  emailTo: 'written' | 'already_set' | 'human_owned' | 'not_written' | 'decision_maker';
+  emailTo: 'written' | 'already_set' | 'human_owned' | 'not_written' | 'decision_maker' | 'upgraded';
+  /** `upgraded`: the generic mailbox the system had written before (contacts:upgrade-generic). */
+  replaced?: string | null;
   /** Tie broken by the LLM (rol triage), when it happened. */
   triage: { email: string; reason: string } | null;
   /** Native Persons written for this search (tanda 19): the Research references their ids. */
@@ -83,6 +85,7 @@ const EMAIL_TO_TEXT: Record<ResearchWriteState['emailTo'], string> = {
   human_owned: 'No se toca «Email to»: el borrador ya está revisado o enviado por una persona.',
   not_written: 'No se ha escrito en «Email to».',
   decision_maker: 'No se toca «Email to»: la hipótesis tiene un decisor con email.',
+  upgraded: 'Sustituye en «Email to» el buzón genérico que había puesto el propio sistema (el borrador no estaba revisado ni enviado).',
 };
 
 export function buildContactResearchSummary(result: FinderResult, state: ResearchWriteState): string {
@@ -96,6 +99,8 @@ export function buildContactResearchSummary(result: FinderResult, state: Researc
     lines.push(`Por qué: ${result.chosen.reason}${state.triage ? `; desempate entre ${result.tie.length} candidatos equivalentes por el modelo: ${cleanWebText(state.triage.reason, 200) ?? 'sin motivo'}` : ''}.`);
     lines.push(`Fuente: ${sourcesText(chosen)}`);
     lines.push(EMAIL_TO_TEXT[state.emailTo]);
+    const alt = state.emailTo === 'upgraded' && state.replaced ? state.replaced : (result.alternative?.email ?? null);
+    if (alt) lines.push(`Alternativa: ${alt} (buzón genérico publicado en la web; se prefiere una persona con nombre y cargo).`);
     const chosenPerson = state.people?.find((p) => p.chosen && p.personId);
     if (chosenPerson) lines.push(`Persona en Twenty: ${chosenPerson.personId} (${PERSON_OUTCOME_TEXT[chosenPerson.outcome] ?? chosenPerson.outcome}).`);
   } else {
@@ -113,6 +118,7 @@ export function buildContactResearchSummary(result: FinderResult, state: Researc
       c.onDomain && domainRelation(c.email, result.domain, { allowSibling: true }) === 'sibling' ? `dominio hermano de ${result.domain}` : null,
       c.onDomain && c.mx !== 'ok' && c.mx !== 'not_checked' ? `MX ${c.mx === 'none' ? 'inexistente' : 'no verificable'}` : null,
       c.origin !== 'web' && (c.confidence ?? 0) < 0.7 ? 'confianza < 0,70: no se escribe en Email to' : null,
+      c.origin !== 'web' && c.decision && !c.decision.ok ? `sin nivel de decisión (${c.decision.reason}): no se escribe en Email to` : null,
     ].filter(Boolean);
     lines.push(`${i + 1}. ${c.email} — prioridad ${c.tier}, ${c.tier === 1 ? `${TIER_LABELS[1]} (${c.roleKind})` : c.label}${who ? ` — ${who}` : ''} — ${sourcesText(c)}${flags.length > 0 ? ` [${flags.join('; ')}]` : ''}`);
   });
@@ -151,10 +157,17 @@ function enrichText(result: FinderResult): string {
       return 'no disponible';
     case 'cap_reached':
       return `no consultado: tope diario alcanzado (${e.lookupsToday}/${e.cap})`;
+    case 'budget_exhausted':
+      return `no consultado: presupuesto agotado (enrich_budget_exhausted; ${e.message?.replace(/^enrich_budget_exhausted: /, '') ?? 'sin detalle'})`;
     case 'error':
       return `${e.provider}: error (${e.message ?? 'desconocido'})`;
-    case 'ok':
-      return `${e.provider}, consulta ${e.lookupsToday}/${e.cap} de hoy${e.costEur > 0 ? `, coste ${e.costEur.toFixed(2)} €` : ''}`;
+    case 'ok': {
+      const why = e.trigger === 'generic_only' ? 'la web solo publica un buzón genérico; se buscan personas' : e.trigger === 'no_contact' ? 'la web no publica ninguna dirección; se buscan personas' : null;
+      const left = e.budget?.providerRemaining != null ? `, quedaban ${e.budget.providerRemaining} búsquedas en la cuenta${e.budget.resetDate ? ` (renueva el ${e.budget.resetDate})` : ''}` : e.budget?.mode === 'prudent' ? ', cuota del proveedor no disponible: modo prudente' : '';
+      return `${e.provider}, consulta ${e.lookupsToday}/${e.cap} de hoy${left}${e.costEur > 0 ? `, coste ${e.costEur.toFixed(2)} €` : ''}${why ? ` — ${why}` : ''}`;
+    }
+    default:
+      return String(e.status);
   }
 }
 
@@ -174,6 +187,7 @@ export function buildContactStructuredResult(result: FinderResult, state: Resear
     people: (state.people ?? []).map((p) => ({ email: p.email, person_id: p.personId, outcome: p.outcome, chosen: p.chosen })),
     no_choice_reason: result.noChoiceReason,
     email_to: state.emailTo,
+    alternative: state.emailTo === 'upgraded' && state.replaced ? { email: state.replaced, label: 'buzón genérico sustituido' } : (result.alternative ?? null),
     candidates: result.candidates.slice(0, 30).map((c) => ({
       email: c.email,
       name: cleanWebText(c.name, 80),
@@ -182,6 +196,7 @@ export function buildContactStructuredResult(result: FinderResult, state: Resear
       label: c.label,
       origin: c.origin,
       confidence: c.confidence,
+      ...(c.origin !== 'web' ? { seniority: c.seniority ?? null, decision: c.decision ?? null } : {}),
       on_domain: c.onDomain,
       mx: c.mx,
       sources: c.sources.slice(0, 5),

@@ -7,8 +7,9 @@
  * - `emailTo` is a GENERIC mailbox (`info@`, `contacto@`, `general@`...);
  * - without a decision maker (that recipient is a person's choice) and with a company;
  * - and the generic address was put there by the SYSTEM: the contact Research of that hypothesis
- *   records it as chosen and written (`chosen.email` = `emailTo`, `email_to = written`). If a
- *   person typed or changed it, nothing is touched and it is reported (`human_owned`).
+ *   records it as chosen and written (`chosen.email` = `emailTo`, `email_to = written`). If the
+ *   Research proves a person typed or changed it, nothing is touched and it is reported
+ *   (`human_owned`); without a Research it is only skipped (nobody can tell who put it).
  *
  * Dry run (default): lists the eligible ones and the budget (the provider account is read with
  * `/v2/account`, which uses no search); nothing is searched, nothing written.
@@ -115,12 +116,12 @@ export function personaliseGreeting(body: string, firstName: string): string | n
 }
 
 /** The system wrote `emailTo` (the Research of this hypothesis says so). */
-function writtenBySystem(research: TwentyResearch | null, emailTo: string): { ok: boolean; reason: string } {
-  if (!research) return { ok: false, reason: 'no hay Research de contacto de esta hipótesis: no consta que lo pusiera el sistema' };
+function writtenBySystem(research: TwentyResearch | null, emailTo: string): { ok: boolean; human?: boolean; reason: string } {
+  if (!research) return { ok: false, reason: 'omitida: sin Research de contacto, no consta quién puso «Email to»; no se toca' };
   const sr = (research.structuredResult ?? {}) as { chosen?: { email?: unknown } | null; email_to?: unknown };
   const chosen = typeof sr.chosen?.email === 'string' ? sr.chosen.email.trim().toLowerCase() : null;
-  if (chosen !== emailTo.trim().toLowerCase()) return { ok: false, reason: `el Research «${research.name}» eligió ${chosen ?? 'ninguna dirección'}: «Email to» lo cambió una persona` };
-  if (sr.email_to !== 'written') return { ok: false, reason: `el Research «${research.name}» no escribió «Email to» (${String(sr.email_to ?? 'sin dato')})` };
+  if (chosen !== emailTo.trim().toLowerCase()) return { ok: false, human: true, reason: `puesto por una persona: el Research «${research.name}» eligió ${chosen ?? 'ninguna dirección'} y «Email to» es otro; no se toca` };
+  if (sr.email_to !== 'written') return { ok: false, human: true, reason: `puesto por una persona: el Research «${research.name}» no escribió «Email to» (${String(sr.email_to ?? 'sin dato')}); no se toca` };
   return { ok: true, reason: '' };
 }
 
@@ -153,21 +154,26 @@ export async function runUpgradeGeneric(deps: UpgradeDeps, opts: UpgradeOptions)
     if (!filled(h.emailTo) || !isGenericMailbox(h.emailTo)) continue;
     const item: UpgradeItem = { hypothesis_id: h.id, hypothesis_name: h.name, company_id: h.companyId ?? null, generic: h.emailTo.trim().toLowerCase() };
     if (h.emailStatus !== 'DRAFT') {
-      result.skipped.push({ ...item, reason: h.emailStatus ? `borrador ${h.emailStatus}: es de una persona, no se toca` : 'sin borrador (emailStatus vacío)' });
+      result.skipped.push({
+        ...item,
+        reason: h.emailStatus ? `omitida: el borrador ya está aprobado o enviado (${h.emailStatus}); no se toca` : 'omitida: no tiene borrador (emailStatus vacío)',
+      });
       continue;
     }
     if (h.decisionMakerId) {
-      result.skipped.push({ ...item, reason: 'la hipótesis tiene decisor: el destinatario lo eligió una persona' });
+      result.skipped.push({ ...item, reason: 'omitida: la hipótesis tiene decisor asignado; no se toca' });
       continue;
     }
     if (!h.companyId) {
-      result.skipped.push({ ...item, reason: 'sin empresa' });
+      result.skipped.push({ ...item, reason: 'omitida: sin empresa' });
       continue;
     }
     const research = await contactResearchOf(deps.twenty, h, opts.tenantId, signal);
     const sys = writtenBySystem(research, h.emailTo);
     if (!sys.ok) {
-      result.human_owned.push({ ...item, reason: sys.reason });
+      // «Puesto por una persona» only when the Research proves it; otherwise just skipped.
+      if (sys.human) result.human_owned.push({ ...item, reason: sys.reason });
+      else result.skipped.push({ ...item, reason: sys.reason });
       continue;
     }
     eligible.push({ h, item });

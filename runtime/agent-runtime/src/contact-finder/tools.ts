@@ -66,6 +66,8 @@ export const FindContactOutput = z.object({
       mx: z.string(),
       origin: z.string(),
       confidence: z.number().nullable(),
+      seniority: z.string().nullable().optional(),
+      decision: z.object({ ok: z.boolean(), reason: z.string() }).nullable().optional(),
       sources: z.array(Source),
       context: z.string().nullable(),
       order: z.number().int(),

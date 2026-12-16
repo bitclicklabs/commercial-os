@@ -37,7 +37,7 @@ export function fold(text: string): string {
 
 /** Job-title keywords per kind (folded text, word-bounded). */
 const ROLE_PATTERNS: Record<RoleKind, RegExp> = {
-  marketing: /\b(marketing|mkt|brand manager|trade marketing|responsable de marca|jefe de marca|comunicacion|communications?|eventos|events manager)\b/,
+  marketing: /\b(marketing|mkt|brand manager|trade marketing|responsable de marca|jefe de marca|comunicacion|communications?|eventos|events?|events manager)\b/,
   gerencia: /\b(gerente|gerencia|director(a)? general|ceo|consejer[oa] delegad[oa]|managing director|general manager|propietari[oa]|fundador(a)?|founder|co-?founder|owner|president[ea]?|socio director|direccion general)\b/,
   comercial: /\b(comercial|ventas|sales|export(acion|ation)?|key account|area manager|business development|desarrollo de negocio|account manager|director(a)? de negocio)\b/,
   compras: /\b(compras|purchasing|buyer|procurement|aprovisionamiento)\b/,
@@ -49,6 +49,42 @@ export function roleKindOf(jobTitle: string | null | undefined): RoleKind | null
   const t = fold(jobTitle);
   for (const kind of ROLE_KINDS) if (ROLE_PATTERNS[kind].test(t)) return kind;
   return null;
+}
+
+/**
+ * Decision level of a PROVIDER person (tanda 27, live test of the PM: Hunter gave a «Project
+ * Management Administrator» under `management`). Pure; folded, word-bounded matches.
+ * - A support title is always rejected (assistant, administrator, administrativo/a, intern,
+ *   becario/a, trainee, receptionist, secretary, junior coordinator...).
+ * - Management / sales / purchasing: the title must carry a decision word (director/a, head,
+ *   manager, jefe/a, responsable, gerente, CEO, COO, CMO, owner, fundador/a, socio/a, VP, chief).
+ * - Marketing / communication / events: senior or executive seniority, a marketing title or a
+ *   decision word is enough («Marketing Specialist» yes, «Marketing Intern» no).
+ * Without a valid person the generic mailbox stays: better a mailbox than the wrong person.
+ */
+const SUPPORT_RE =
+  /\b(assistant|asistente|administrator|administrador(a)?|administrativ[oae]s?|admin|intern|internship|becari[oa]s?|trainee|practicas|en practicas|receptionist|recepcionista|secretary|secretari[oa]|auxiliar|junior coordinator|coordinator junior|coordinador(a)? junior)\b/;
+const DECISION_RE =
+  /\b(director(a)?|directora|head|manager|jefe|jefa|responsable|gerente|ceo|coo|cmo|cfo|cco|owner|propietari[oa]|fundador(a)?|founder|co-?founder|soci[oa]|partner|vp|vice president|vicepresident[ea]|chief|president[ea]?|managing director)\b/;
+
+export interface DecisionVerdict {
+  ok: boolean;
+  reason: string;
+}
+
+/** Can this provider person decide the merchandising of a fair? `position` = the job title as given (no department suffix). */
+export function decisionVerdict(opts: { position: string | null; roleKind: RoleKind | null; seniority?: string | null }): DecisionVerdict {
+  const pos = opts.position ? fold(opts.position) : '';
+  const seniority = (opts.seniority ?? '').toLowerCase();
+  if (pos && SUPPORT_RE.test(pos)) return { ok: false, reason: 'cargo de apoyo, no decide' };
+  if (!opts.roleKind) return { ok: false, reason: 'cargo sin relación con marketing, dirección, ventas o compras' };
+  if (opts.roleKind === 'marketing') {
+    if (seniority === 'senior' || seniority === 'executive') return { ok: true, reason: `marketing, nivel ${seniority}` };
+    if (pos && (roleKindOf(opts.position) === 'marketing' || DECISION_RE.test(pos))) return { ok: true, reason: 'cargo de marketing' };
+    return { ok: false, reason: 'marketing sin cargo ni nivel senior' };
+  }
+  if (pos && DECISION_RE.test(pos)) return { ok: true, reason: 'cargo con nivel de decisión' };
+  return { ok: false, reason: `${opts.roleKind} sin cargo de decisión (director, responsable, jefe, gerente…)` };
 }
 
 /**

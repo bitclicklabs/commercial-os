@@ -268,7 +268,9 @@ describe('ContactFinder: which candidates become Persons', () => {
       cand({ email: 'sin.nombre@acme.es', name: null, tier: 1, jobTitle: 'Compras' }),
       cand({ email: 'sinmx@acme.es', name: 'Eva Mora', tier: 1, mx: 'none' }),
       cand({ email: 'hunter@acme.es', name: 'Rosa Vidal', jobTitle: 'Marketing', tier: 1, origin: 'hunter', confidence: 0.6 }),
-      cand({ email: 'hunter2@acme.es', name: 'Rosa Vidal', jobTitle: 'Marketing', tier: 1, origin: 'hunter', confidence: 0.92 }),
+      cand({ email: 'hunter2@acme.es', name: 'Rosa Vidal', jobTitle: 'Marketing', tier: 1, origin: 'hunter', confidence: 0.92, decision: { ok: true, reason: 'cargo de marketing' } }),
+      // Tanda 27: a provider person without decision level never becomes a Person.
+      cand({ email: 'hunter4@acme.es', name: 'Adam Germain', jobTitle: 'Project Management Administrator', tier: 1, origin: 'hunter', confidence: 0.95, decision: { ok: false, reason: 'cargo de apoyo, no decide' } }),
       cand({ email: 'hunter3@acme.es', name: 'Rosa Vidal', jobTitle: null, tier: 1, origin: 'hunter', confidence: 0.92 }),
     ];
     const chosen = { email: 'marta@acme.es', reason: '', origin: 'web', sourceUrl: null };

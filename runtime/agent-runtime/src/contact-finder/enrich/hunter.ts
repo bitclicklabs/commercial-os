@@ -1,8 +1,9 @@
 /**
  * Hunter.io Domain Search client (`GET https://api.hunter.io/v2/domain-search?domain=&api_key=`).
  *
- * Tanda 27 (people, not mailboxes): every search asks for PEOPLE of the departments that decide
- * the merchandising of a fair: `type=personal` and
+ * Tanda 27 (people, not mailboxes): every search asks for PEOPLE with decision level of the
+ * departments that decide the merchandising of a fair: `type=personal`, `seniority=senior,executive`
+ * (Hunter v2: junior | senior | executive, comma-delimited) and
  * `department=marketing,communication,executive,management,sales,procurement` (Hunter API v2:
  * `type` = `personal` | `generic`; `department` admits several comma-delimited values among
  * executive, it, finance, management, sales, legal, support, hr, marketing, communication,
@@ -36,12 +37,16 @@ const HunterEmail = z
     last_name: z.string().nullish(),
     position: z.string().nullish(),
     department: z.string().nullish(),
+    seniority: z.string().nullish(),
     sources: z.array(z.object({ uri: z.string().nullish() }).loose()).nullish(),
   })
   .loose();
 
 /** Departments asked for (Hunter values), in the order of the PM priority. */
 export const HUNTER_DEPARTMENTS = ['marketing', 'communication', 'executive', 'management', 'sales', 'procurement'] as const;
+
+/** Decision levels asked for (Hunter `seniority`, comma-delimited: junior, senior, executive). */
+export const HUNTER_SENIORITY = ['senior', 'executive'] as const;
 
 const Count = z.number().nullish();
 const HunterAccount = z
@@ -141,7 +146,7 @@ export class HunterProvider implements EnrichProvider {
   private async request(domain: string, signal: AbortSignal): Promise<EnrichCandidate[]> {
     const body = await this.get(
       '/v2/domain-search',
-      { domain, type: 'personal', department: HUNTER_DEPARTMENTS.join(','), limit: String(this.opts.limit ?? 10) },
+      { domain, type: 'personal', seniority: HUNTER_SENIORITY.join(','), department: HUNTER_DEPARTMENTS.join(','), limit: String(this.opts.limit ?? 10) },
       signal,
     );
     const parsed = HunterAnswer.safeParse(body);
@@ -152,6 +157,7 @@ export class HunterProvider implements EnrichProvider {
       lastName: e.last_name?.trim() || null,
       position: e.position?.trim() || null,
       department: e.department?.trim() || null,
+      seniority: e.seniority?.trim().toLowerCase() || null,
       confidence: Math.max(0, Math.min(1, (e.confidence ?? 0) / 100)),
       sources: (e.sources ?? []).map((s) => s.uri).filter(httpUri).slice(0, 5),
     }));

@@ -22,7 +22,8 @@ import {
   type EnrichCandidate,
   type ProviderAccount,
 } from '../../src/contact-finder/enrich/index.js';
-import { ContactFinder, enrichedJobTitle, enrichTrigger, type ContactFinderDeps } from '../../src/contact-finder/finder.js';
+import { ContactFinder, enrichedJobTitle, enrichTrigger, positionOf, type ContactFinderDeps } from '../../src/contact-finder/finder.js';
+import { decisionVerdict, roleKindOf } from '../../src/contact-finder/classify.js';
 import type { MxResolver } from '../../src/contact-finder/mx.js';
 import { buildContactResearchSummary } from '../../src/contact-finder/research.js';
 import { chosenPerson } from '../../src/contact-finder/step.js';
@@ -164,6 +165,48 @@ describe('phase 2 when the web only gives a generic mailbox', () => {
       [`pedro.ventas@${D}`, 'comercial'],
       [`luis.compras@${D}`, 'compras'],
     ]);
+  });
+
+  it('decision level with real titles (live test 2026-12-16): no administrators nor assistants', () => {
+    const verdict = (position: string, department: string, seniority: string | null = null) => {
+      const title = enrichedJobTitle(position, department);
+      return decisionVerdict({ position: positionOf(title), roleKind: roleKindOf(title), seniority }).ok;
+    };
+    expect(verdict('Project Management Administrator', 'management', 'senior')).toBe(false);
+    expect(verdict('Sales Assistant', 'sales', 'senior')).toBe(false);
+    expect(verdict('Marketing Intern', 'marketing')).toBe(false);
+    expect(verdict('Office Administrative', 'executive', 'executive')).toBe(false);
+    expect(verdict('Marketing Manager', 'marketing')).toBe(true);
+    expect(verdict('Brand Manager', 'marketing')).toBe(true);
+    expect(verdict('Head of Events', 'marketing')).toBe(true);
+    expect(verdict('Director General', 'executive')).toBe(true);
+    expect(verdict('CEO', 'executive')).toBe(true);
+    expect(verdict('Marketing Specialist', 'marketing')).toBe(true);
+    expect(verdict('Key Account', 'sales', 'senior')).toBe(false); // sales without a decision word
+    expect(verdict('Jefa de Compras', 'procurement')).toBe(true);
+    // Department only: marketing needs seniority; management needs a title.
+    expect(decisionVerdict({ position: null, roleKind: 'marketing', seniority: 'senior' }).ok).toBe(true);
+    expect(decisionVerdict({ position: null, roleKind: 'gerencia', seniority: 'executive' }).ok).toBe(false);
+  });
+
+  it('the Koster Keunen case: only an administrator -> the generic stays (better a mailbox than the wrong person)', async () => {
+    const { svc } = service({
+      [D]: [person(`agermain@${D}`, { firstName: 'Adam', lastName: 'Germain', position: 'Project Management Administrator', department: 'management', seniority: 'senior', confidence: 0.95 })],
+    });
+    const r = await finder(genericWeb(D), { enrich: svc }).find({ companyName: 'B', domain: D, allowEnrich: true, suppression: EMPTY }, signal());
+    expect(r.chosen?.email).toBe(`info@${D}`);
+    const adam = r.candidates.find((c) => c.email === `agermain@${D}`)!;
+    expect(adam.decision).toEqual({ ok: false, reason: 'cargo de apoyo, no decide' });
+    expect(buildContactResearchSummary(r, { hypothesisName: 'H', emailTo: 'written', triage: null })).toContain('sin nivel de decisión (cargo de apoyo, no decide): no se escribe en Email to');
+    // With a real decision maker next to him, she wins.
+    const both = service({
+      [D]: [
+        person(`agermain@${D}`, { firstName: 'Adam', position: 'Project Management Administrator', department: 'management', seniority: 'senior', confidence: 0.95 }),
+        person(`lucia.mora@${D}`, { firstName: 'Lucía', lastName: 'Mora', position: 'Directora General', department: 'executive', seniority: 'executive', confidence: 0.8 }),
+      ],
+    });
+    const r2 = await finder(genericWeb(D), { enrich: both.svc }).find({ companyName: 'B', domain: D, allowEnrich: true, suppression: EMPTY }, signal());
+    expect(r2.chosen?.email).toBe(`lucia.mora@${D}`);
   });
 
   it('department words the role patterns understand', () => {
@@ -362,8 +405,11 @@ describe('contacts:upgrade-generic', () => {
     const r = await runUpgradeGeneric({ db, twenty: w.fake.client(), enrich: svc, finder: { web: w.web.deps(), render: { endpoint: null }, mx: mxOk, allowReservedDomains: true } }, { tenantId: TENANT });
     expect(r.dry_run).toBe(true);
     expect(r.eligible.map((e) => e.hypothesis_name).sort()).toEqual(['Sin persona', 'Sistema']);
-    expect(r.human_owned).toEqual([expect.objectContaining({ hypothesis_name: 'Humano', reason: expect.stringContaining('lo cambió una persona') })]);
+    expect(r.human_owned).toEqual([expect.objectContaining({ hypothesis_name: 'Humano', reason: expect.stringContaining('puesto por una persona') })]);
     expect(r.skipped.map((s) => s.hypothesis_name).sort()).toEqual(['Enviado', 'Revisado']);
+    // Already approved or sent: skipped for that reason, never labelled «puesto por una persona».
+    expect(r.skipped.find((x) => x.hypothesis_name === 'Enviado')!.reason).toBe('omitida: el borrador ya está aprobado o enviado (SENT); no se toca');
+    expect(r.skipped.find((x) => x.hypothesis_name === 'Revisado')!.reason).toBe('omitida: el borrador ya está aprobado o enviado (READY); no se toca');
     expect(r.budget).toMatchObject({ providerRemaining: 50, reserve: 5 });
     expect(r.lookups_possible).toBe(25);
     expect(stub.calls).toEqual([]);
